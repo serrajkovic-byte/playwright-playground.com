@@ -25,7 +25,10 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npx playwright install --with-deps
-      - run: npm test
+      - name: Run full suite excluding smoke tests
+        run: npx playwright test --grep-invert "@smoke"
+      - name: Run smoke tests on Chromium
+        run: npx playwright test --project=chromium --grep "@smoke"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

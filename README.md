@@ -44,3 +44,20 @@ the compiler API required by typescript-eslint.
 The `src/` and `tests/` directories are organized for UI, API and end-to-end
 coverage. See [branch protection](.github/BRANCH_PROTECTION.md) for the branch
 naming convention and repository administrator settings.
+
+## Pull request checks
+
+The Playwright CI workflow runs for every pull request and for pushes to
+`main`, `master`, and branches matching `PW_playground_*`. It installs
+dependencies using npm's cache, then runs lint, formatting, and TypeScript
+checks.
+
+The workflow installs Playwright browsers and system dependencies, runs the
+full test suite excluding `@smoke` tests, then runs the smoke tests on Chromium.
+The Playwright HTML report is uploaded as a workflow artifact and retained for
+30 days.
+
+Run the smoke tests locally with:
+
+```powershell
+npx playwright test --project=chromium --grep "@smoke"

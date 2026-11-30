@@ -61,3 +61,4 @@ Run the smoke tests locally with:
 
 ```powershell
 npx playwright test --project=chromium --grep "@smoke"
+```

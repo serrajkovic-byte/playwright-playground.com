@@ -11,10 +11,10 @@ jobs:
     env:
       SOURCE_BRANCH: ${{ github.head_ref }}
     steps:
-      - name: Require the branch naming convention
+      - name: Require the team branch naming convention
         run: |
-          if [[ ! "$SOURCE_BRANCH" =~ ^PW_playground_[^/]+$ ]]; then
+          if [[ ! "$SOURCE_BRANCH" =~ ^PW_playground_[A-Za-z][A-Za-z0-9_-]*$ ]]; then
             echo "Invalid branch name: $SOURCE_BRANCH"
-            echo "Use PW_playground_Name, e.g. PW_playground_Ana."
+            echo "Use PW_playground_Name, replacing Name with your name, e.g. PW_playground_Srdjan."
             exit 1
           fi

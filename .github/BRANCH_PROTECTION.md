@@ -1,37 +1,22 @@
 # Branch protection and pull request policy
 
-<<<<<<< HEAD
 This file documents repository policy. The workflow files validate branch
 names and run CI; they do not enable GitHub repository rules. A repository
 administrator must configure the protection settings in GitHub.
 
 ## Branch names
 
-Name team branches using:
-=======
-## Branch names
-
-Use `PW_playground_Name`, replacing `Name` with a non-empty name without `/`.
-For example:
-
-- `PW_playground_Ana`
-- `PW_playground_Team`
->>>>>>> origin/main
-
-```text
-PW_playground_Name
-```
-
-Replace `Name` with your name. Examples:
+Use `PW_playground_Name`, replacing `Name` with a name that starts with a
+letter. Names may contain letters, digits, underscores, and hyphens, but not
+slashes. Examples:
 
 - `PW_playground_Srdjan`
 - `PW_playground_Gjore`
+- `PW_playground_Ana`
 
 `.github/workflows/branch-policy.yml` checks this format on pull requests.
-Names must start with `PW_playground_`, followed by a letter and then letters,
-digits, underscores, or hyphens. Rename nonconforming branches before opening
-a pull request. The CI workflow also runs for pushes to `PW_playground_*`
-branches.
+Rename nonconforming branches before opening a pull request. The CI workflow
+also runs for pushes to `PW_playground_*` branches.
 
 ## Configure protection for `main`
 

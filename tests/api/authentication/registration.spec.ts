@@ -1,24 +1,20 @@
 import { expect, test } from '../../../src/fixtures/test';
 import { createUser } from '../../../src/data/factories';
 
-test('AUTH-01 API: Successful user registration returns a token', async ({
-  authApi,
-}) => {
+test('AUTH-01 API: Successful user registration returns a token', async ({ authApi }) => {
   const user = createUser();
   //console.log('Registration request:', {
- // name: `${user.firstName} ${user.lastName}`,
- // email: user.email,
-//});
+  // name: `${user.firstName} ${user.lastName}`,
+  // email: user.email,
+  //});
 
   const response = await authApi.register(user);
 
- expect(response.status()).toBe(201);
+  expect(response.status()).toBe(201);
   const body = await response.json();
 
-//console.log('Registration response status:', response.status());
-//console.log('Registration response body:', body);
-
- 
+  //console.log('Registration response status:', response.status());
+  //console.log('Registration response body:', body);
 
   expect(body).toHaveProperty('token');
   expect(typeof body.token).toBe('string');

@@ -16,8 +16,8 @@ test('AUTH-01: Successful UI registration', async ({ page }) => {
   const token = await page.evaluate(() => localStorage.getItem('qa-shop-token'));
   expect(token).toBeTruthy();
 
-//comment this line to pause the test and inspect the page state
-//await page.pause();
+  //comment this line to pause the test and inspect the page state
+  //await page.pause();
 });
 
 test('AUTH-02: Duplicate UI registration is rejected', async ({ page }) => {

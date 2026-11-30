@@ -1,5 +1,6 @@
 # Branch protection and pull request policy
 
+<<<<<<< HEAD
 This file documents repository policy. The workflow files validate branch
 names and run CI; they do not enable GitHub repository rules. A repository
 administrator must configure the protection settings in GitHub.
@@ -7,6 +8,15 @@ administrator must configure the protection settings in GitHub.
 ## Branch names
 
 Name team branches using:
+=======
+## Branch names
+
+Use `PW_playground_Name`, replacing `Name` with a non-empty name without `/`.
+For example:
+
+- `PW_playground_Ana`
+- `PW_playground_Team`
+>>>>>>> origin/main
 
 ```text
 PW_playground_Name

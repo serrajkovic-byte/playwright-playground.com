@@ -92,6 +92,9 @@ Playwright writes Allure results to `allure-results/` alongside its existing
 reports. Install Java 8 or later to use the Allure command-line tool. After a
 test run, use `npm run report` to generate and open the report locally.
 
+If an Allure module is missing, pull the branch containing the Allure changes
+and run `npm ci` from the project root to install the dependencies in the lockfile.
+
 Results accumulate across runs. Remove the `allure-results/` directory before
 a new run if you want a report containing only that run. Screenshots are
 attached for failed browser tests; existing first-retry traces are included

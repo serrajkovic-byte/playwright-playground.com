@@ -1,30 +1,50 @@
-# Branch and pull request policy
+# Branch protection and pull request policy
+
+This file documents repository policy. The workflow files validate branch
+names and run CI; they do not enable GitHub repository rules. A repository
+administrator must configure the protection settings in GitHub.
 
 ## Branch names
 
-Use `PW_playground_Name`, replacing `Name` with a non-empty name without `/`.
-For example:
+Use `PW_playground_Name`, replacing `Name` with a name that starts with a
+letter. Names may contain letters, digits, underscores, and hyphens, but not
+slashes. Examples:
 
+- `PW_playground_Srdjan`
+- `PW_playground_Gjore`
 - `PW_playground_Ana`
-- `PW_playground_Team`
 
-The `Branch policy` workflow checks this format on every pull request. A branch
-with another name must be renamed before its pull request can pass that check.
+`.github/workflows/branch-policy.yml` checks this format on pull requests.
+Rename nonconforming branches before opening a pull request. The CI workflow
+also runs for pushes to `PW_playground_*` branches.
 
-## Required GitHub repository rules
+## Configure protection for `main`
 
-A repository administrator must apply these rules to `main` in GitHub under
-**Settings > Branches > Add branch protection rule** (or an equivalent
-repository ruleset):
+In GitHub, open **Settings > Rules > Rulesets** (or **Settings > Branches** on
+repositories using classic branch protection) and create a rule targeting
+`main`. Configure these requirements:
 
 1. Require a pull request before merging.
-2. Require at least one approving review; dismiss stale approvals when new
+2. Require at least one approving review and dismiss stale approvals when new
    commits are pushed.
-3. Require the `test` job from `Playwright CI` and the
-   `Validate feature branch name` job from `Branch policy` to pass. The checks
-   must have run before they can be selected in GitHub.
-4. Require the branch to be up to date before merging.
+3. Require the branch to be up to date before merging.
+4. Require these status checks:
+   - `test` from the **Playwright CI** workflow (`.github/workflows/ci.yml`)
+   - `Validate feature branch name` from the **Branch policy** workflow
+     (`.github/workflows/branch-policy.yml`)
 5. Block force pushes and branch deletion.
 
-These settings are enforced by GitHub, not by the workflow files themselves.
-The `test` job includes lint, formatting, type checking and Playwright tests.
+GitHub may show a status check as selectable only after it has run at least
+once. Open a pull request to trigger both workflows, then select the checks in
+the protection rule. Confirm the ruleset is active and applies to `main`.
+
+The Playwright CI `test` job runs `npm ci`, lint, formatting checks, TypeScript
+type checking, browser installation, and the Playwright test suite. The branch
+policy check runs on pull requests and validates the source branch name.
+
+## Repository access
+
+Inviting contributors is separate from branch protection. A repository
+administrator should invite the intended seven team members and Gjore, then
+confirm their access in **Settings > Collaborators and teams**. Do not record
+personal invitation status or access tokens in this file.

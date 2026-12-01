@@ -1,13 +1,10 @@
-# Playwright Automation
+# Playwright Playground
 
-Playwright and TypeScript scaffold for web and API tests of the
-[playground shop](https://playwright-playground.com/shop). Page objects, API
-clients and shop tests are not implemented yet; the current example tests
-exercise the Playwright documentation website.
+Playwright and TypeScript automation for the [Playground Shop](https://playwright-playground.com/shop). The project includes UI and API test examples, page objects, API clients, reusable fixtures, and test data factories.
 
-## Setup
+## Requirements and setup
 
-Use Node.js 20.19+, 22.13+ or 24+ and npm:
+Use Node.js 20.19+, 22.13+, or 24+ with npm:
 
 ```powershell
 npm ci
@@ -15,32 +12,93 @@ npx playwright install
 Copy-Item .env.example .env
 ```
 
-The default application origin is `https://playwright-playground.com`. Set
-`BASE_URL` in `.env` to test another environment. UI tests can navigate to
-`/shop` (for example, `page.goto('/shop')`). `SHOP_API_URL` and
-`PRACTICE_API_URL` are reserved for future API clients and are not currently
-consumed. Never put real credentials in `.env.example` or commit `.env`.
+`BASE_URL` must be the site origin, without a path such as `/shop`, because API clients resolve endpoints from the origin. The default is `https://playwright-playground.com`. UI tests can navigate to `/shop`.
 
-Installing dependencies enables the Husky pre-commit hook in this checkout. It
-runs lint and formatting checks across the working tree; fix any failures before
-committing. CI runs the same checks.
+`SHOP_API_URL` and `PRACTICE_API_URL` are reserved placeholders and are not currently read by the code. Never put real credentials or tokens in `.env.example`; local `.env` and Playwright auth state are ignored by Git.
+
+## Project layout
+
+```text
+src/
+  api/clients/       Shared and shop/auth API clients
+  data/factories/    User, address, and card test data factories
+  fixtures/          Shared Playwright fixtures
+  ui/pages/           Page objects
+tests/
+  api/                API tests
+  ui/                 UI tests
+  auth.setup.ts       Browser authentication setup for configured UI projects
+.github/workflows/    CI and pull request branch-name validation
+```
+
+`src/fixtures/test.ts` exports the shared `test` and `expect`, plus `authedUser`, `cartWithItems`, and `shopperWithCart` fixtures. The API practice test demonstrates registering a test shopper, preparing a cart, placing an order, asserting its details, and cancelling it during cleanup. The UI practice test demonstrates a browser checkout flow. `BasePage` and `BaseApiClient` provide common navigation and HTTP request behavior.
+
+The UI practice test currently imports Playwright's base `test` directly, so it does not use the shared fixtures. The project also contains `tests/example.spec.ts` as a basic Playwright example.
+
+## Playwright configuration
+
+`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, and `mobile` projects, plus a `setup` project for browser authentication. It uses `BASE_URL` as the base URL, retries twice on CI and not locally, captures traces on first retry, and configures list/HTML reporters locally plus JUnit on CI.
 
 ## Commands
 
-| Command                | Purpose                                 |
-| ---------------------- | --------------------------------------- |
-| `npm test`             | Run the Playwright test suite           |
-| `npm run test:ui`      | Open Playwright UI mode                 |
-| `npm run test:headed`  | Run tests with a visible browser        |
-| `npm run test:report`  | Open the last HTML report               |
-| `npm run typecheck`    | Check TypeScript types                  |
-| `npm run lint`         | Run ESLint                              |
-| `npm run format`       | Format supported files with Prettier    |
-| `npm run format:check` | Check formatting without changing files |
+| Command                                                                       | Purpose                              |
+| ----------------------------------------------------------------------------- | ------------------------------------ |
+| `npm test`                                                                    | Run all Playwright tests             |
+| `npx playwright test tests/api/practice/api.testrun.spec.ts --project=api`    | Run the API order example            |
+| `npx playwright test tests/ui/practice/ui.testrun.spec.ts --project=chromium` | Run the UI checkout example          |
+| `npm run test:ui`                                                             | Open Playwright UI mode              |
+| `npm run test:headed`                                                         | Run tests with a visible browser     |
+| `npm run test:report`                                                         | Open the last HTML report            |
+| `npm run report`                                                              | Generate and open the Allure report  |
+| `npm run lint`                                                                | Run ESLint                           |
+| `npm run format:check`                                                        | Check formatting with Prettier       |
+| `npm run format`                                                              | Format supported files with Prettier |
+| `npm run typecheck`                                                           | Check TypeScript types               |
 
-TypeScript 7 provides `tsc`; the TypeScript 6 compatibility package supplies
-the compiler API required by typescript-eslint.
+The UI practice test creates a simulated order. Set `RUN_MUTATING_TESTS=true` to enable it; otherwise it is skipped. In PowerShell:
 
-The `src/` and `tests/` directories are organized for UI, API and end-to-end
-coverage. See [branch protection](.github/BRANCH_PROTECTION.md) for the branch
-naming convention and repository administrator settings.
+```powershell
+$env:RUN_MUTATING_TESTS="true"
+npx playwright test tests/ui/practice/ui.testrun.spec.ts --project=chromium
+```
+
+## Code quality and pull requests
+
+Husky's pre-commit hook runs lint and formatting checks. GitHub Actions additionally runs type checking and Playwright tests for pushes and pull requests. Branch names must follow `PW_playground_Name`, replacing `Name` with your name, for example `PW_playground_Srdjan`.
+
+The workflow validates branch names, but it does not apply GitHub branch protection by itself. Repository administrators must configure required reviews and status checks in GitHub. See [Branch protection](.github/BRANCH_PROTECTION.md) for the required settings and [the team demo guide](docs/TEAM_DEMO.md) for a framework walkthrough.
+
+## Pull request checks
+
+The Playwright CI workflow runs for every pull request and for pushes to
+`main`, `master`, and branches matching `PW_playground_*`. It installs
+dependencies using npm's cache, then runs lint, formatting, and TypeScript
+checks.
+
+The workflow installs Playwright browsers and system dependencies, runs the
+full test suite excluding `@smoke` tests, then runs the smoke tests on Chromium.
+The Playwright HTML report is uploaded as a workflow artifact and retained for
+30 days.
+
+Run the smoke tests locally with:
+
+```powershell
+npx playwright test --project=chromium --grep "@smoke"
+```
+
+## Allure reports
+
+Playwright writes Allure results to `allure-results/` alongside its existing
+reports. Install Java 8 or later to use the Allure command-line tool. After a
+test run, use `npm run report` to generate and open the report locally.
+
+Results accumulate across runs. Remove the `allure-results/` directory before
+a new run if you want a report containing only that run. Screenshots are
+attached for failed browser tests; existing first-retry traces are included
+when available. Allure's automatic Playwright steps are disabled to reduce
+exposure of input values. Review results and attachments for sensitive data
+before sharing reports.
+
+Use the `setAllureLabels` helper from `src/utils/allure-labels.ts` at the start
+of a test to set its epic, feature, and severity. See the smoke test for an
+example.

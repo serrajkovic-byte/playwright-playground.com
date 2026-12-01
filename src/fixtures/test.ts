@@ -1,3 +1,4 @@
+import { ShopApiClient } from '../api/clients/shop-api.client';
 import { randomUUID } from 'node:crypto';
 import {
   expect,
@@ -30,6 +31,7 @@ type ShopperWithCart = {
 };
 
 type TestFixtures = {
+  shopApi: ShopApiClient;
   basePage: BasePage;
   authApi: AuthApiClient;
   authedUser: AuthenticatedUser;
@@ -74,6 +76,13 @@ async function clearTestCart(
 }
 
 export const test = base.extend<TestFixtures>({
+  shopApi: async ({ request, baseURL }, use) => {
+    if (!baseURL) {
+      throw new Error('BASE_URL is required for the shop API fixture.');
+    }
+
+    await use(new ShopApiClient(request, baseURL));
+  },
   basePage: async ({ page }, use) => {
     await use(new BasePage(page));
   },

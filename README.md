@@ -75,9 +75,10 @@ The workflow validates branch names, but it does not apply GitHub branch protect
 ## Pull request checks
 
 The Playwright CI workflow runs for every pull request and for pushes to
-`main`, `master`, and branches matching `PW_playground_*`. It installs
-dependencies using npm's cache, then runs lint, formatting, and TypeScript
-checks.
+`main`, `master`, and branches matching `PW_playground_*`. It uses an
+`ubuntu-24.04` runner, installs dependencies using npm's cache, then runs lint,
+formatting, and TypeScript checks. Pinning the runner makes the environment
+more consistent but does not prevent package-server outages.
 
 The workflow installs Playwright browsers and system dependencies, runs the
 full test suite excluding `@smoke` tests, then runs the smoke tests on Chromium.

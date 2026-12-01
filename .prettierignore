@@ -3,6 +3,8 @@ node_modules/
 playwright-report/
 test-results/
 blob-report/
+allure-results/
+allure-report/
 playwright/.cache/
 playwright/.auth/
 package-lock.json

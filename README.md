@@ -23,7 +23,9 @@ src/
   api/clients/       Shared and shop/auth API clients
   data/factories/    User, address, and card test data factories
   fixtures/          Shared Playwright fixtures
+  ui/components/      Reusable Playwright component objects
   ui/pages/           Page objects
+  utils/money.ts      USD amount conversion for test assertions
 tests/
   api/                API tests
   ui/                 UI tests
@@ -34,6 +36,8 @@ tests/
 `src/fixtures/test.ts` exports the shared `test` and `expect`, plus `authedUser`, `cartWithItems`, and `shopperWithCart` fixtures. The API practice test demonstrates registering a test shopper, preparing a cart, placing an order, asserting its details, and cancelling it during cleanup. The UI practice test demonstrates a browser checkout flow. `BasePage` and `BaseApiClient` provide common navigation and HTTP request behavior.
 
 The UI practice test currently imports Playwright's base `test` directly, so it does not use the shared fixtures. The project also contains `tests/example.spec.ts` as a basic Playwright example.
+
+See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and website implementation notes.
 
 ## Playwright configuration
 

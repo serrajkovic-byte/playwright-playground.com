@@ -75,9 +75,10 @@ The workflow validates branch names, but it does not apply GitHub branch protect
 ## Pull request checks
 
 The Playwright CI workflow runs for every pull request and for pushes to
-`main`, `master`, and branches matching `PW_playground_*`. It installs
-dependencies using npm's cache, then runs lint, formatting, and TypeScript
-checks.
+`main`, `master`, and branches matching `PW_playground_*`. It uses an
+`ubuntu-24.04` runner, installs dependencies using npm's cache, then runs lint,
+formatting, and TypeScript checks. Pinning the runner makes the environment
+more consistent but does not prevent package-server outages.
 
 The workflow installs Playwright browsers and system dependencies, runs the
 full test suite excluding `@smoke` tests, then runs the smoke tests on Chromium.
@@ -95,6 +96,9 @@ npx playwright test --project=chromium --grep "@smoke"
 Playwright writes Allure results to `allure-results/` alongside its existing
 reports. Install Java 8 or later to use the Allure command-line tool. After a
 test run, use `npm run report` to generate and open the report locally.
+
+If an Allure module is missing, pull the branch containing the Allure changes
+and run `npm ci` from the project root to install the dependencies in the lockfile.
 
 Results accumulate across runs. Remove the `allure-results/` directory before
 a new run if you want a report containing only that run. Screenshots are

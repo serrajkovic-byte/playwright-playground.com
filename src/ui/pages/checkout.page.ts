@@ -4,8 +4,10 @@ import { BasePage } from './base.page';
 export class CheckoutPage extends BasePage {
   async payWith(card: Card): Promise<void> {
     const payment = this.page.frameLocator('iframe[title="Secure payment"]');
+    const cardNumber = payment.getByRole('textbox', { name: 'Card number' });
 
-    await payment.getByRole('textbox', { name: 'Card number' }).fill(card.number);
+    await cardNumber.fill('');
+    await cardNumber.pressSequentially(card.number.replace(/\D/g, ''));
     await payment
       .getByRole('textbox', { name: 'Expiry date' })
       .fill(`${card.expiryMonth}/${card.expiryYear.slice(-2)}`);

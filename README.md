@@ -23,7 +23,9 @@ src/
   api/clients/       Shared and shop/auth API clients
   data/factories/    User, address, and card test data factories
   fixtures/          Shared Playwright fixtures
+  ui/components/      Reusable Playwright component objects
   ui/pages/           Page objects
+  utils/money.ts      USD amount conversion for test assertions
 tests/
   api/                API tests
   ui/                 UI tests
@@ -34,6 +36,8 @@ tests/
 `src/fixtures/test.ts` exports the shared `test` and `expect`, plus `authedUser`, `cartWithItems`, and `shopperWithCart` fixtures. The API practice test demonstrates registering a test shopper, preparing a cart, placing an order, asserting its details, and cancelling it during cleanup. The UI practice test demonstrates a browser checkout flow. `BasePage` and `BaseApiClient` provide common navigation and HTTP request behavior.
 
 The UI practice test currently imports Playwright's base `test` directly, so it does not use the shared fixtures. The project also contains `tests/example.spec.ts` as a basic Playwright example.
+
+See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and website implementation notes.
 
 ## Playwright configuration
 
@@ -49,6 +53,7 @@ The UI practice test currently imports Playwright's base `test` directly, so it 
 | `npm run test:ui`                                                             | Open Playwright UI mode              |
 | `npm run test:headed`                                                         | Run tests with a visible browser     |
 | `npm run test:report`                                                         | Open the last HTML report            |
+| `npm run report`                                                              | Generate and open the Allure report  |
 | `npm run lint`                                                                | Run ESLint                           |
 | `npm run format:check`                                                        | Check formatting with Prettier       |
 | `npm run format`                                                              | Format supported files with Prettier |
@@ -84,3 +89,20 @@ Run the smoke tests locally with:
 ```powershell
 npx playwright test --project=chromium --grep "@smoke"
 ```
+
+## Allure reports
+
+Playwright writes Allure results to `allure-results/` alongside its existing
+reports. Install Java 8 or later to use the Allure command-line tool. After a
+test run, use `npm run report` to generate and open the report locally.
+
+Results accumulate across runs. Remove the `allure-results/` directory before
+a new run if you want a report containing only that run. Screenshots are
+attached for failed browser tests; existing first-retry traces are included
+when available. Allure's automatic Playwright steps are disabled to reduce
+exposure of input values. Review results and attachments for sensitive data
+before sharing reports.
+
+Use the `setAllureLabels` helper from `src/utils/allure-labels.ts` at the start
+of a test to set its epic, feature, and severity. See the smoke test for an
+example.

@@ -90,6 +90,14 @@ Run the smoke tests locally with:
 npx playwright test --project=chromium --grep "@smoke"
 ```
 
+## Regression tests
+
+The regression workflow runs the full configured Playwright suite in four
+parallel shards on pushes to `main` and nightly at 02:00 UTC. Individual shard
+reports are merged into the `playwright-regression-report` HTML artifact, even
+when tests fail. The existing pull request checks continue to run separately.
+Tests skipped by their own conditions remain skipped.
+
 ## Allure reports
 
 Playwright writes Allure results to `allure-results/` alongside its existing

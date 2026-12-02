@@ -84,6 +84,6 @@ test('T46: completes guest checkout with a valid card', async ({ page }) => {
   await page.getByRole('button', { name: 'Continue to payment' }).click();
 
   await payWith(page, createCard());
-
+  await expect(page.getByRole('heading', { name: 'Thank you for your order!' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Continue shopping' })).toBeVisible();
 });

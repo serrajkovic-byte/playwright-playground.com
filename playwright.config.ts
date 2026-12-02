@@ -45,10 +45,9 @@ export default defineConfig({
   /* Configure API, desktop browser, and mobile projects. */
   projects: [
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
-
     {
       name: 'chromium',
-      testIgnore: ['**/api/**', '**/ui/authentication/**'],
+      testIgnore: '**/api/**',
       use: {
         ...devices['Desktop Chrome'],
         storageState: 'playwright/.auth/user.json',
@@ -61,7 +60,7 @@ export default defineConfig({
     },
     {
       name: 'firefox',
-      testIgnore: ['**/api/**', '**/ui/authentication/**'],
+      testIgnore: '**/api/**',
       use: {
         ...devices['Desktop Firefox'],
         storageState: 'playwright/.auth/user.json',
@@ -70,36 +69,15 @@ export default defineConfig({
     },
     {
       name: 'webkit',
-      testIgnore: ['**/api/**', '**/ui/authentication/**'],
+      testIgnore: '**/api/**',
       use: { ...devices['Desktop Safari'], storageState: 'playwright/.auth/user.json' },
       dependencies: ['setup'],
     },
     {
       name: 'mobile',
-      testIgnore: ['**/api/**', '**/ui/authentication/**'],
+      testIgnore: '**/api/**',
       use: { ...devices['Pixel 7'], storageState: 'playwright/.auth/user.json' },
       dependencies: ['setup'],
-    },
-    // Authentication tests - unauthenticated browser sessions
-    {
-      name: 'chromium-auth',
-      testMatch: '**/ui/authentication/**/*.spec.ts',
-      use: { ...devices['Desktop Chrome'] },
-    },
-    {
-      name: 'firefox-auth',
-      testMatch: '**/ui/authentication/**/*.spec.ts',
-      use: { ...devices['Desktop Firefox'] },
-    },
-    {
-      name: 'webkit-auth',
-      testMatch: '**/ui/authentication/**/*.spec.ts',
-      use: { ...devices['Desktop Safari'] },
-    },
-    {
-      name: 'mobile-auth',
-      testMatch: '**/ui/authentication/**/*.spec.ts',
-      use: { ...devices['Pixel 7'] },
     },
   ],
 

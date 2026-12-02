@@ -1,8 +1,8 @@
 import { BasePage } from './base.page';
 
 export class LoginPage extends BasePage {
-  async goto(): Promise<void> {
-    await super.goto('/shop/sign-in');
+  async open(): Promise<void> {
+    await this.goto('/shop/sign-in');
   }
 
   async login(email: string, password: string): Promise<void> {

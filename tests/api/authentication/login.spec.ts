@@ -1,7 +1,15 @@
 import { createUser } from '../../../src/data/factories';
 import { expect, test } from '../../../src/fixtures/test';
+import { Severity } from 'allure-js-commons';
+import { setAllureLabels } from '../../../src/utils/allure-labels';
 
 test('AUTH-04 API: Login with valid credentials returns a valid token', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Login',
+    severity: Severity.CRITICAL,
+  });
+
   const user = createUser();
   const registrationResponse = await authApi.register(user);
   expect(registrationResponse.status()).toBe(201);

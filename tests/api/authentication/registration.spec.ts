@@ -1,7 +1,15 @@
 import { expect, test } from '../../../src/fixtures/test';
 import { createUser } from '../../../src/data/factories';
+import { Severity } from 'allure-js-commons';
+import { setAllureLabels } from '../../../src/utils/allure-labels';
 
 test('AUTH-01 API: Successful user registration returns a token', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.CRITICAL,
+  });
+
   const user = createUser();
   //console.log('Registration request:', {
   // name: `${user.firstName} ${user.lastName}`,
@@ -27,6 +35,12 @@ test('AUTH-01 API: Successful user registration returns a token', async ({ authA
 });
 
 test('AUTH-02 API: Duplicate registration is rejected', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.NORMAL,
+  });
+
   const user = createUser();
 
   const firstResponse = await authApi.register(user);
@@ -41,6 +55,12 @@ test('AUTH-02 API: Duplicate registration is rejected', async ({ authApi }) => {
 });
 
 test('AUTH-03 API: Missing full name is rejected', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.NORMAL,
+  });
+
   const user = createUser();
   const invalidResponse = await authApi.register({
     ...user,
@@ -58,6 +78,12 @@ test('AUTH-03 API: Missing full name is rejected', async ({ authApi }) => {
 });
 
 test('AUTH-03 API: Whitespace-only full name is rejected', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.NORMAL,
+  });
+
   const user = createUser();
   const invalidResponse = await authApi.register({
     ...user,
@@ -75,6 +101,12 @@ test('AUTH-03 API: Whitespace-only full name is rejected', async ({ authApi }) =
 });
 
 test('AUTH-03 API: Missing email is rejected', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.NORMAL,
+  });
+
   const user = createUser();
   const invalidResponse = await authApi.register({ ...user, email: '' });
 
@@ -85,6 +117,12 @@ test('AUTH-03 API: Missing email is rejected', async ({ authApi }) => {
 });
 
 test('AUTH-03 API: Missing password is rejected', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.NORMAL,
+  });
+
   const user = createUser();
   const invalidResponse = await authApi.register({ ...user, password: '' });
 
@@ -98,6 +136,12 @@ test('AUTH-03 API: Missing password is rejected', async ({ authApi }) => {
 });
 
 test('AUTH-03 API: Invalid email format is rejected', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.NORMAL,
+  });
+
   const user = createUser();
   const invalidResponse = await authApi.register({
     ...user,
@@ -114,6 +158,12 @@ test('AUTH-03 API: Invalid email format is rejected', async ({ authApi }) => {
 });
 
 test('AUTH-03 API: Password shorter than 8 characters is rejected', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.NORMAL,
+  });
+
   const user = createUser();
   const invalidResponse = await authApi.register({
     ...user,
@@ -130,6 +180,12 @@ test('AUTH-03 API: Password shorter than 8 characters is rejected', async ({ aut
 });
 
 test('AUTH-03 API: Password without a number is rejected', async ({ authApi }) => {
+  await setAllureLabels({
+    epic: 'Authentication',
+    feature: 'Registration',
+    severity: Severity.NORMAL,
+  });
+
   const user = createUser();
   const invalidResponse = await authApi.register({
     ...user,

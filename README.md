@@ -1,6 +1,6 @@
 # Playwright Playground
 
-Playwright and TypeScript automation for the [Playground Shop](https://playwright-playground.com/shop). The project includes UI and API test examples, page objects, API clients, reusable fixtures, and test data factories.
+Playwright and TypeScript automation for the [Playground Shop](https://playwright-playground.com/shop), including UI and API examples, browser checkout, Shop API order/inbox scenarios, reusable fixtures, API clients, and test data factories.
 
 ## Requirements and setup
 
@@ -106,3 +106,36 @@ before sharing reports.
 Use the `setAllureLabels` helper from `src/utils/allure-labels.ts` at the start
 of a test to set its epic, feature, and severity. See the smoke test for an
 example.
+
+## Isolated shop test data
+
+Shop tests should import `test` and `expect` from `src/fixtures/test` instead
+of `@playwright/test`. The `authedUser` fixture registers a unique account
+through the Shop API for each test, so tests do not depend on manually managed
+credentials. The `shopper` and `shopperWithCart` fixtures use that user's token
+and a unique cart ID; cart contents are cleared afterward. The checkout UI test
+currently runs only in Chromium.
+
+Orders are separate server-side data and should be cancelled in a `finally`
+block. Registered accounts are not deleted by the current fixture, so the shop
+will accumulate test users unless the environment is periodically reset or
+provides an account-cleanup mechanism.
+
+## Shop orders and inbox API
+
+The Shop API clients, order payload factory, shared test-card and delivery
+constants, and order/inbox specs live under `src/api/`, `src/data/factories/`,
+`src/utils/constants.ts`, and `tests/api/shop/`. Coverage includes payment
+outcomes and 3DS, delivery and promo totals, required-field validation,
+authentication and order ownership, cancellation rules, inbox polling, and
+orders created through the API appearing in the UI.
+
+These tests run as part of the routine suite and register unique users. Tests
+that successfully create orders cancel them when the API allows it. The
+shipping-rule test deliberately leaves a shipped order because the API does not
+allow shipped orders to be cancelled. Registered accounts are not automatically
+deleted by the fixtures.
+
+The `src/` and `tests/` directories are organized for UI, API and end-to-end
+coverage. See [branch protection](.github/BRANCH_PROTECTION.md) for the branch
+naming convention and repository administrator settings.

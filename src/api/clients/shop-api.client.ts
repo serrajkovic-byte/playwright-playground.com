@@ -5,6 +5,6 @@ import { BaseApiClient } from './base-api.client';
 export class ShopApiClient extends BaseApiClient {
   /** GET /api/shop/products/:slug (the "getBySlug" from task T24). */
   getProductBySlug(slug: string): Promise<APIResponse> {
-    return this.get(`/api/shop/products/${encodeURIComponent(slug)}`);
+    return this.getResource(`/api/shop/products/${encodeURIComponent(slug)}`);
   }
 }

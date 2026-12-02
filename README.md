@@ -96,8 +96,9 @@ npx playwright test --project=chromium --grep "@smoke"
 The regression workflow runs the full configured Playwright suite in four
 parallel shards on pushes to `main` and nightly at 02:00 UTC. Individual shard
 reports are merged into the `playwright-regression-report` HTML artifact, even
-when tests fail. The existing pull request checks continue to run separately.
-Tests skipped by their own conditions remain skipped.
+when tests fail. If a shard cannot produce a report, the merge job fails and
+any uploaded merged report is incomplete. The existing pull request checks
+continue to run separately. Tests skipped by their own conditions remain skipped.
 
 ## Allure reports
 

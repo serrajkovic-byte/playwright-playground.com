@@ -7,10 +7,13 @@ on:
   schedule:
     - cron: '0 2 * * *'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -39,7 +42,7 @@ jobs:
   merge-reports:
     if: ${{ !cancelled() }}
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       HUSKY: 0
@@ -66,3 +69,10 @@ jobs:
           path: playwright-report/
           retention-days: 30
           if-no-files-found: error
+      - name: Verify all shard reports were merged
+        run: |
+          report_count=$(find all-blob-reports -maxdepth 1 -type f -name '*.zip' | wc -l)
+          if [ "$report_count" -ne 4 ]; then
+            echo "::error::Expected 4 shard reports, found $report_count. The merged report is incomplete."
+            exit 1
+          fi

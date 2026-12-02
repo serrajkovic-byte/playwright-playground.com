@@ -77,13 +77,52 @@ test('T44: rejects the expired SUMMER25 promo code', async ({ page }) => {
   await expect(page.getByText(/expired/i).first()).toBeVisible();
 });
 
-test('T46: completes guest checkout with a valid card', async ({ page }) => {
-  await openCheckout(page);
-  await page.getByRole('button', { name: 'Continue as guest' }).click();
-  await fillCheckoutDetails(page);
-  await page.getByRole('button', { name: 'Continue to payment' }).click();
+test('T46: completes guest checkout with a valid card', async ({ page, request }) => {
+  let orderId: string | undefined;
+  let cartId: string | undefined;
 
-  await payWith(page, createCard());
-  await expect(page.getByRole('heading', { name: 'Thank you for your order!' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Continue shopping' })).toBeVisible();
+  try {
+    await openCheckout(page);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await fillCheckoutDetails(page);
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+
+    const orderResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/shop/orders' && response.request().method() === 'POST';
+    });
+
+    await payWith(page, createCard());
+
+    const orderResponse = await orderResponsePromise;
+    expect(orderResponse.status(), 'Creating the guest order failed').toBe(201);
+
+    const body: unknown = await orderResponse.json();
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('id' in body) ||
+      typeof body.id !== 'string'
+    ) {
+      throw new Error('Guest checkout did not return a valid order ID.');
+    }
+    const orderHeaders = await orderResponse.request().allHeaders();
+    const requestCartId = orderHeaders['x-shop-cart'];
+
+    if (!requestCartId) {
+      throw new Error('Could not find the guest cart ID needed to cancel the order.');
+    }
+
+    cartId = requestCartId;
+    orderId = body.id;
+    await expect(page.getByRole('heading', { name: 'Thank you for your order!' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue shopping' })).toBeVisible();
+  } finally {
+    if (orderId && cartId) {
+      const cleanup = await request.post(`/api/shop/orders/${encodeURIComponent(orderId)}/cancel`, {
+        headers: { 'X-Shop-Cart': cartId },
+      });
+      await expect(cleanup, 'Cancelling the guest order failed').toBeOK();
+    }
+  }
 });

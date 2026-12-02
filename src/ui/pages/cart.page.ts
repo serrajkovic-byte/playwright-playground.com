@@ -1,5 +1,6 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { Header } from '../components/header';
+import { listItemByLinkName } from '../components/list-item';
 import { BasePage } from './base.page';
 
 export class CartPage extends BasePage {
@@ -14,11 +15,8 @@ export class CartPage extends BasePage {
     await this.goto('/shop/cart');
   }
 
-  item(name: string) {
-    return this.page
-      .getByRole('list', { name: 'Cart items' })
-      .getByRole('listitem')
-      .filter({ has: this.page.getByRole('link', { name, exact: true }) });
+  item(name: string): Locator {
+    return listItemByLinkName(this.page, 'Cart items', name);
   }
 
   get subtotal() {

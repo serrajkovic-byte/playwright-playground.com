@@ -7,7 +7,7 @@ export class CheckoutPage extends BasePage {
     const cardNumber = payment.getByRole('textbox', { name: 'Card number' });
 
     await cardNumber.fill('');
-    await cardNumber.pressSequentially(card.number.replace(/\D/g, ''));
+    await cardNumber.pressSequentially(card.number.replace(/\D/g, ''), { delay: 50 });
     await payment
       .getByRole('textbox', { name: 'Expiry date' })
       .fill(`${card.expiryMonth}/${card.expiryYear.slice(-2)}`);

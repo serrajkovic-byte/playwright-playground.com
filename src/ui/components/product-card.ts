@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { listItemByLinkName } from './list-item';
 
 export class ProductCard {
   constructor(
@@ -7,10 +8,7 @@ export class ProductCard {
   ) {}
 
   get root() {
-    return this.page
-      .getByRole('list', { name: 'Products' })
-      .getByRole('listitem')
-      .filter({ has: this.page.getByRole('link', { name: this.name, exact: true }) });
+    return listItemByLinkName(this.page, 'Products', this.name);
   }
 
   get price() {

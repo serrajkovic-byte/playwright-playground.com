@@ -108,6 +108,21 @@ Playwright writes Allure results to `allure-results/` alongside its existing
 reports. Install Java 8 or later to use the Allure command-line tool. After a
 test run, use `npm run report` to generate and open the report locally.
 
+[View the latest main-branch Allure report](https://serrajkovic-byte.github.io/playwright-playground.com/).
+After each completed Playwright CI push run on `main`, the Publish Allure Report
+workflow publishes its results and retains Allure trends in the `allure-history`
+branch. Historical report snapshots are not retained. It also publishes results
+from failed test runs when results exist; if
+CI stops before producing results, publication fails rather than publishing an
+empty report. Pull requests receive a link to the latest **main** report, not a
+report for the pull request itself.
+
+Repository administrators must enable GitHub Pages with **GitHub Actions** as
+the source and permit the workflow to write the `allure-history` branch and
+deploy to the `github-pages` environment. The URL becomes available after the
+first successful deployment. Pages reports and their attachments are publicly
+accessible: use only demo data and review results for sensitive information.
+
 If an Allure module is missing, pull the branch containing the Allure changes
 and run `npm ci` from the project root to install the dependencies in the lockfile.
 

@@ -12,7 +12,7 @@ export class BaseApiClient {
     this.baseUrl = new URL(baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
   }
 
-  protected get(path: string, options?: ApiRequestOptions): Promise<APIResponse> {
+  protected getResource(path: string, options?: ApiRequestOptions): Promise<APIResponse> {
     return this.request.get(this.resolveUrl(path), options);
   }
 

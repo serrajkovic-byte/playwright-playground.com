@@ -6,7 +6,7 @@ export class ShopApiClient extends BaseApiClient {
   /** GET /api/shop/products, optionally filtered by a product search query. */
   getProducts(query?: string): Promise<APIResponse> {
     const search = query === undefined ? '' : `?q=${encodeURIComponent(query)}`;
-    return this.get(`/api/shop/products${search}`);
+    return this.getResource(`/api/shop/products${search}`);
   }
 
   /** GET /api/shop/products/:slug (the "getBySlug" from task T24). */

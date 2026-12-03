@@ -16,9 +16,9 @@ export class CheckoutPage extends BasePage {
     await payment.getByRole('textbox', { name: 'Name on card' }).fill(card.cardholderName);
     await payment.getByRole('button', { name: 'Pay $' }).click();
 
-    await expect(
-      this.page.getByRole('link', { name: 'Continue shopping' }),
-    ).toBeVisible({ timeout: 60_000 });
+    await expect(this.page.getByRole('link', { name: 'Continue shopping' })).toBeVisible({
+      timeout: 60_000,
+    });
   }
 
   async continueShopping(): Promise<void> {

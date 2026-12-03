@@ -1,8 +1,106 @@
-import type { ShopOrder } from '../../../src/api/schemas/order.schema';
-import { createOrderPayload, createUser } from '../../../src/data/factories';
-import { PROMO_CODES } from '../../../src/utils/constants';
+import type { OrderPayload, ShopOrder } from '../../../src/api/schemas/order.schema';
+import { createOrderPayload } from '../../../src/data/factories';
+import { ORDER_DELIVERY_PRICES_CENTS, PROMO_CODES, TEST_CARDS } from '../../../src/utils/constants';
 import { expect, test } from '../../../src/fixtures/test';
-import { addCompactTv, headersFor } from './shop-test-helpers';
+import {
+  addCompactTv,
+  expectNoOrderForEmail,
+  expectRejectedOrder,
+  headersFor,
+  type ExpectedFailure,
+} from './shop-test-helpers';
+
+type ValidationCase = {
+  name: string;
+  error: string;
+  code?: string;
+  requestBody: (payload: OrderPayload) => object;
+};
+
+const validationCases: ValidationCase[] = [
+  {
+    name: 'invalid email',
+    requestBody: (payload) => ({ ...payload, email: 'not-an-email' }),
+    error: 'email must be a valid email address',
+  },
+  {
+    name: 'missing email',
+    requestBody: (payload) => ({ ...payload, email: undefined }),
+    error: 'email must be a valid email address',
+  },
+  {
+    name: 'missing full name',
+    requestBody: (payload) => ({
+      ...payload,
+      address: { ...payload.address, fullName: undefined },
+    }),
+    error: 'address.fullName is required',
+  },
+  {
+    name: 'missing street',
+    requestBody: (payload) => ({ ...payload, address: { ...payload.address, street: undefined } }),
+    error: 'address.street is required',
+  },
+  {
+    name: 'missing city',
+    requestBody: (payload) => ({ ...payload, address: { ...payload.address, city: undefined } }),
+    error: 'address.city is required',
+  },
+  {
+    name: 'missing postcode',
+    requestBody: (payload) => ({
+      ...payload,
+      address: { ...payload.address, postcode: undefined },
+    }),
+    error: 'address.postcode is required',
+  },
+  {
+    name: 'missing country',
+    requestBody: (payload) => ({
+      ...payload,
+      address: { ...payload.address, country: undefined },
+    }),
+    error: 'address.country is required',
+  },
+  {
+    name: 'missing delivery',
+    requestBody: (payload) => ({ ...payload, delivery: undefined }),
+    error: 'delivery must be standard, express or pickup',
+  },
+  {
+    name: 'missing card',
+    requestBody: (payload) => ({ ...payload, card: undefined }),
+    error: 'The card number is not valid.',
+    code: 'INVALID_CARD',
+  },
+  {
+    name: 'invalid card number',
+    requestBody: (payload) => ({
+      ...payload,
+      card: { ...payload.card, number: TEST_CARDS.invalid },
+    }),
+    error: 'The card number is not valid.',
+    code: 'INVALID_CARD',
+  },
+  {
+    name: 'invalid expiry date',
+    requestBody: (payload) => ({ ...payload, card: { ...payload.card, expiry: 'x' } }),
+    error: 'The expiry date is not valid.',
+    code: 'INVALID_EXPIRY',
+  },
+  {
+    name: 'invalid CVC',
+    requestBody: (payload) => ({ ...payload, card: { ...payload.card, cvc: 'x' } }),
+    error: 'The CVC must be 3 digits.',
+    code: 'INVALID_CVC',
+  },
+];
+
+const declinedCardFailure: ExpectedFailure = {
+  status: 402,
+  code: 'CARD_DECLINED',
+  error: 'Your card was declined.',
+};
 
 test('ORD-01: creates a standard-delivery order with a valid card', async ({
   apiShopper,
@@ -35,6 +133,38 @@ test('ORD-01: creates a standard-delivery order with a valid card', async ({
     if (orderId) {
       const cleanup = await ordersApi.cancel(orderId, headers);
       await expect(cleanup, 'Cancelling the standard-order test order failed').toBeOK();
+    }
+  }
+});
+
+test('ORD-02: includes express delivery in the order total', async ({
+  apiShopper,
+  ordersApi,
+  request,
+}) => {
+  const headers = headersFor(apiShopper);
+  await addCompactTv(request, headers);
+
+  let orderId: string | undefined;
+  try {
+    const cartResponse = await request.get('/api/shop/cart?delivery=express', { headers });
+    await expect(cartResponse).toBeOK();
+    const cart = (await cartResponse.json()) as { totalCents: number; deliveryCents: number };
+    expect(cart.deliveryCents).toBe(ORDER_DELIVERY_PRICES_CENTS.express);
+
+    const response = await ordersApi.create(
+      headers,
+      createOrderPayload(apiShopper.user.email, { delivery: 'express' }),
+    );
+    expect(response.status()).toBe(201);
+
+    const order = (await response.json()) as ShopOrder;
+    orderId = order.id;
+    expect(order.totalCents).toBe(cart.totalCents);
+  } finally {
+    if (orderId) {
+      const cleanup = await ordersApi.cancel(orderId, headers);
+      await expect(cleanup, 'Cancelling the express-delivery order failed').toBeOK();
     }
   }
 });
@@ -88,45 +218,69 @@ test('ORD-03: calculates the order total from subtotal, promo, and delivery', as
   }
 });
 
-test("ORD-09: requires a token and lists only the authenticated user's orders", async ({
+test('ORD-04: rejects a declined card without creating an order', async ({
   apiShopper,
+  inboxApi,
   ordersApi,
   request,
 }) => {
   const headers = headersFor(apiShopper);
   await addCompactTv(request, headers);
 
-  let orderId: string | undefined;
-  try {
-    const unauthenticated = await ordersApi.list();
-    expect(unauthenticated.status()).toBe(401);
-
-    const created = await ordersApi.create(
-      headers,
-      createOrderPayload(apiShopper.user.email, { delivery: 'standard' }),
-    );
-    expect(created.status()).toBe(201);
-
-    const order = (await created.json()) as ShopOrder;
-    orderId = order.id;
-
-    const listed = await ordersApi.list({ Authorization: headers.Authorization });
-    await expect(listed).toBeOK();
-    const response = (await listed.json()) as { orders: ShopOrder[] };
-    expect(response.orders).toEqual([
-      expect.objectContaining({ id: order.id, email: apiShopper.user.email }),
-    ]);
-  } finally {
-    if (orderId) {
-      const cleanup = await ordersApi.cancel(orderId, headers);
-      await expect(cleanup, 'Cancelling the ORD-09 test order failed').toBeOK();
-    }
-  }
+  await expectRejectedOrder(
+    request,
+    ordersApi,
+    headers,
+    createOrderPayload(apiShopper.user.email, { cardNumber: TEST_CARDS.declined }),
+    declinedCardFailure,
+  );
+  await expectNoOrderForEmail(
+    apiShopper,
+    apiShopper.user.email,
+    true,
+    ordersApi,
+    inboxApi,
+    request,
+  );
 });
 
-test("ORD-11: prevents User B from reading User A's order", async ({
+test('ORD-05: requires and validates 3-D Secure authentication', async ({
   apiShopper,
-  authApi,
+  inboxApi,
+  ordersApi,
+  request,
+}) => {
+  const headers = headersFor(apiShopper);
+  await addCompactTv(request, headers);
+  const email = apiShopper.user.email;
+
+  await expectRejectedOrder(
+    request,
+    ordersApi,
+    headers,
+    createOrderPayload(email, { cardNumber: TEST_CARDS.threeDS }),
+    {
+      status: 402,
+      code: 'REQUIRES_3DS',
+      error: 'Your bank needs to confirm this payment.',
+    },
+  );
+  await expectRejectedOrder(
+    request,
+    ordersApi,
+    headers,
+    createOrderPayload(email, { cardNumber: TEST_CARDS.threeDS, threeDS: 'rejected' }),
+    {
+      status: 402,
+      code: 'AUTHENTICATION_FAILED',
+      error: 'Your bank rejected the payment.',
+    },
+  );
+  await expectNoOrderForEmail(apiShopper, email, true, ordersApi, inboxApi, request);
+});
+
+test('ORD-05: approves a 3-D Secure payment and cancels the order', async ({
+  apiShopper,
   ordersApi,
   request,
 }) => {
@@ -135,71 +289,108 @@ test("ORD-11: prevents User B from reading User A's order", async ({
 
   let orderId: string | undefined;
   try {
-    const created = await ordersApi.create(
+    const response = await ordersApi.create(
       headers,
-      createOrderPayload(apiShopper.user.email, { delivery: 'standard' }),
+      createOrderPayload(apiShopper.user.email, {
+        cardNumber: TEST_CARDS.threeDS,
+        threeDS: 'approved',
+      }),
     );
-    expect(created.status()).toBe(201);
+    expect(response.status()).toBe(201);
 
-    const order = (await created.json()) as ShopOrder;
+    const order = (await response.json()) as ShopOrder;
     orderId = order.id;
-
-    const userB = createUser();
-    const registration = await authApi.register(userB);
-    await expect(registration, 'Registering User B failed').toBeOK();
-    const body = (await registration.json()) as { token: string };
-
-    const userARead = await ordersApi.get(order.id, headers);
-    await expect(userARead).toBeOK();
-
-    const userBRead = await ordersApi.get(order.id, {
-      Authorization: `Bearer ${body.token}`,
+    expect(order).toMatchObject({
+      id: expect.stringMatching(/^QE-/),
+      status: 'Processing',
+      cardLast4: '3220',
     });
-    expect(userBRead.status()).toBe(404);
-  } finally {
-    if (orderId) {
-      const cleanup = await ordersApi.cancel(orderId, headers);
-      await expect(cleanup, 'Cancelling the ORD-11 test order failed').toBeOK();
-    }
-  }
-});
-
-test('ORD-12: cancels an order while Processing and returns Cancelled status', async ({
-  apiShopper,
-  ordersApi,
-  request,
-}) => {
-  const headers = headersFor(apiShopper);
-  await addCompactTv(request, headers);
-
-  let orderId: string | undefined;
-  try {
-    const created = await ordersApi.create(
-      headers,
-      createOrderPayload(apiShopper.user.email, { delivery: 'standard' }),
-    );
-    expect(created.status()).toBe(201);
-
-    const order = (await created.json()) as ShopOrder;
-    orderId = order.id;
-    expect(order.status).toBe('Processing');
 
     const cancelled = await ordersApi.cancel(order.id, headers);
     await expect(cancelled).toBeOK();
     orderId = undefined;
-    expect(await cancelled.json()).toMatchObject({
-      id: order.id,
-      cancelled: true,
-      status: 'Cancelled',
-    });
-
-    const fetched = await ordersApi.get(order.id, headers);
-    await expect(fetched).toBeOK();
-    expect((await fetched.json()).status).toBe('Cancelled');
+    expect((await cancelled.json()).status).toBe('Cancelled');
   } finally {
     if (orderId) {
       const cleanup = await ordersApi.cancel(orderId, headers);
-      await expect(cleanup, 'Cancelling the ORD-12 test order failed').toBeOK();
+      await expect(cleanup, 'Cancelling the 3-D Secure order failed').toBeOK();
+    }
+  }
+});
+
+for (const validation of validationCases) {
+  test(`ORD-06: validates ${validation.name}`, async ({
+    apiShopper,
+    inboxApi,
+    ordersApi,
+    request,
+  }) => {
+    const headers = headersFor(apiShopper);
+    await addCompactTv(request, headers);
+    const payload = createOrderPayload(apiShopper.user.email);
+
+    await expectRejectedOrder(request, ordersApi, headers, validation.requestBody(payload), {
+      status: 400,
+      error: validation.error,
+      ...(validation.code ? { code: validation.code } : {}),
+    });
+    await expectNoOrderForEmail(
+      apiShopper,
+      payload.email,
+      payload.email !== 'not-an-email',
+      ordersApi,
+      inboxApi,
+      request,
+    );
+  });
+}
+
+test('ORD-07: rejects order creation with an empty cart', async ({
+  apiShopper,
+  ordersApi,
+  request,
+}) => {
+  const headers = headersFor(apiShopper);
+  await expectRejectedOrder(
+    request,
+    ordersApi,
+    headers,
+    createOrderPayload(apiShopper.user.email),
+    {
+      status: 400,
+      code: 'EMPTY_CART',
+      error: 'Your cart is empty.',
+    },
+  );
+
+  const cart = await request.get('/api/shop/cart', { headers });
+  await expect(cart).toBeOK();
+  expect((await cart.json()).items).toHaveLength(0);
+});
+
+test('ORD-08: clears the cart after a successful order', async ({
+  apiShopper,
+  ordersApi,
+  request,
+}) => {
+  const headers = headersFor(apiShopper);
+  await addCompactTv(request, headers);
+
+  let orderId: string | undefined;
+  try {
+    const response = await ordersApi.create(headers, createOrderPayload(apiShopper.user.email));
+    expect(response.status()).toBe(201);
+
+    const order = (await response.json()) as ShopOrder;
+    orderId = order.id;
+
+    const cartAfterOrder = await request.get('/api/shop/cart', { headers });
+    await expect(cartAfterOrder).toBeOK();
+    expect(await cartAfterOrder.json()).toMatchObject({ items: [], totalCents: 0 });
+  } finally {
+    if (orderId) {
+      const cleanup = await ordersApi.cancel(orderId, headers);
+      await expect(cleanup, 'Cancelling the cart-clear test order failed').toBeOK();
     }
   }
 });

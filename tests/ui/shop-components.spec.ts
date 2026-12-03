@@ -1,7 +1,24 @@
 import { expect, test } from '../../src/fixtures/test';
+import { listItemByLinkName } from '../../src/ui/components/list-item';
 import { CartPage } from '../../src/ui/pages/cart.page';
 import { ShopPage } from '../../src/ui/pages/shop.page';
 import { dollarsToCents } from '../../src/utils/money';
+
+test('list item lookup matches an exact link in the requested list', async ({ page }) => {
+  await page.setContent(`
+    <ul aria-label="Products">
+      <li><a href="#">Speaker</a></li>
+      <li><a href="#">Speaker Pro</a></li>
+    </ul>
+    <ul aria-label="Cart items">
+      <li><a href="#">Speaker</a></li>
+    </ul>
+  `);
+
+  const item = listItemByLinkName(page, 'Products', 'Speaker');
+  await expect(item).toHaveCount(1);
+  await expect(item).toHaveText('Speaker');
+});
 
 test('catalog pagination navigates between pages', async ({ page }) => {
   const shop = new ShopPage(page);

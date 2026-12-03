@@ -5,6 +5,10 @@ import { BasePage } from './base.page';
 export class CheckoutPage extends BasePage {
   async payWith(card: Card): Promise<void> {
     const payment = this.page.frameLocator('iframe[title="Secure payment"]');
+    
+    await expect(this.page.getByTestId('order-delivery')).toHaveText(/^\$\d/);
+    const total = await this.page.getByTestId('order-total').innerText();
+    await expect(payment.getByRole('button', { name: `Pay ${total}`, exact: true })).toBeVisible();    
 
     await payment
       .getByRole('textbox', { name: 'Card number' })

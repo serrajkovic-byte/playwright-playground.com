@@ -14,7 +14,8 @@ test('has title', async ({ page }) => {
   await page.getByRole('link', { name: 'Cart (1)' }).click();
   await page.getByRole('link', { name: 'Proceed to checkout' }).click();
   await page.getByRole('button', { name: 'Continue to payment' }).click();
+
   const checkout = new CheckoutPage(page);
   await checkout.payWith(createCard());
-  await page.getByRole('link', { name: 'Continue shopping' }).click();
+  await checkout.continueShopping();
 });

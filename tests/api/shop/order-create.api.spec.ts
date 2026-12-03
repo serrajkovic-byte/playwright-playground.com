@@ -9,6 +9,16 @@ import {
   headersFor,
   type ExpectedFailure,
 } from './shop-test-helpers';
+import { Severity } from 'allure-js-commons';
+import { setAllureLabels } from '../../../src/utils/allure-labels';
+
+test.beforeEach(async () => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Order Creation',
+    severity: Severity.NORMAL,
+  });
+});
 
 type ValidationCase = {
   name: string;

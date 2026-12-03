@@ -2,6 +2,16 @@ import type { ShopOrder } from '../../../src/api/schemas/order.schema';
 import { createOrderPayload, createUser } from '../../../src/data/factories';
 import { expect, test } from '../../../src/fixtures/test';
 import { addCompactTv, headersFor } from './shop-test-helpers';
+import { Severity } from 'allure-js-commons';
+import { setAllureLabels } from '../../../src/utils/allure-labels';
+
+test.beforeEach(async () => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Order Management',
+    severity: Severity.NORMAL,
+  });
+});
 
 test("ORD-09: requires a token and lists only the authenticated user's orders", async ({
   apiShopper,

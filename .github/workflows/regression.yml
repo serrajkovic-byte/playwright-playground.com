@@ -1,0 +1,78 @@
+name: Playwright Regression
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '0 2 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      HUSKY: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps
+      - name: Run regression shard
+        run: npx playwright test --shard=${{ matrix.shard }}/4 --reporter=blob
+      - name: Upload shard report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 30
+          if-no-files-found: error
+
+  merge-reports:
+    if: ${{ !cancelled() }}
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      HUSKY: 0
+      PLAYWRIGHT_HTML_OPEN: never
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Download shard reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+      - name: Merge reports
+        run: npx playwright merge-reports --reporter=html ./all-blob-reports
+      - name: Upload merged report
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-regression-report
+          path: playwright-report/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Verify all shard reports were merged
+        run: |
+          report_count=$(find all-blob-reports -maxdepth 1 -type f -name '*.zip' | wc -l)
+          if [ "$report_count" -ne 4 ]; then
+            echo "::error::Expected 4 shard reports, found $report_count. The merged report is incomplete."
+            exit 1
+          fi

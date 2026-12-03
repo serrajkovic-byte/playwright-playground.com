@@ -68,6 +68,8 @@ npx playwright test tests/ui/practice/ui.testrun.spec.ts --project=chromium
 
 ## Code quality and pull requests
 
+See [contributing guidelines](CONTRIBUTING.md) for coding conventions and pre-PR checks.
+
 Husky's pre-commit hook runs lint and formatting checks. GitHub Actions additionally runs type checking and Playwright tests for pushes and pull requests. Branch names must follow `PW_playground_Name`, replacing `Name` with your name, for example `PW_playground_Srdjan`.
 
 The workflow validates branch names, but it does not apply GitHub branch protection by itself. Repository administrators must configure required reviews and status checks in GitHub. See [Branch protection](.github/BRANCH_PROTECTION.md) for the required settings and [the team demo guide](docs/TEAM_DEMO.md) for a framework walkthrough.
@@ -90,6 +92,15 @@ Run the smoke tests locally with:
 ```powershell
 npx playwright test --project=chromium --grep "@smoke"
 ```
+
+## Regression tests
+
+The regression workflow runs the full configured Playwright suite in four
+parallel shards on pushes to `main` and nightly at 02:00 UTC. Individual shard
+reports are merged into the `playwright-regression-report` HTML artifact, even
+when tests fail. If a shard cannot produce a report, the merge job fails and
+any uploaded merged report is incomplete. The existing pull request checks
+continue to run separately. Tests skipped by their own conditions remain skipped.
 
 ## Allure reports
 

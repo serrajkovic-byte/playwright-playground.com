@@ -68,6 +68,8 @@ npx playwright test tests/ui/practice/ui.testrun.spec.ts --project=chromium
 
 ## Code quality and pull requests
 
+See [contributing guidelines](CONTRIBUTING.md) for coding conventions and pre-PR checks.
+
 Husky's pre-commit hook runs lint and formatting checks. GitHub Actions additionally runs type checking and Playwright tests for pushes and pull requests. Branch names must follow `PW_playground_Name`, replacing `Name` with your name, for example `PW_playground_Srdjan`.
 
 The workflow validates branch names, but it does not apply GitHub branch protection by itself. Repository administrators must configure required reviews and status checks in GitHub. See [Branch protection](.github/BRANCH_PROTECTION.md) for the required settings and [the team demo guide](docs/TEAM_DEMO.md) for a framework walkthrough.
@@ -75,9 +77,10 @@ The workflow validates branch names, but it does not apply GitHub branch protect
 ## Pull request checks
 
 The Playwright CI workflow runs for every pull request and for pushes to
-`main`, `master`, and branches matching `PW_playground_*`. It installs
-dependencies using npm's cache, then runs lint, formatting, and TypeScript
-checks.
+`main`, `master`, and branches matching `PW_playground_*`. It uses an
+`ubuntu-24.04` runner, installs dependencies using npm's cache, then runs lint,
+formatting, and TypeScript checks. Pinning the runner makes the environment
+more consistent but does not prevent package-server outages.
 
 The workflow installs Playwright browsers and system dependencies, runs the
 full test suite excluding `@smoke` tests, then runs the smoke tests on Chromium.
@@ -90,11 +93,23 @@ Run the smoke tests locally with:
 npx playwright test --project=chromium --grep "@smoke"
 ```
 
+## Regression tests
+
+The regression workflow runs the full configured Playwright suite in four
+parallel shards on pushes to `main` and nightly at 02:00 UTC. Individual shard
+reports are merged into the `playwright-regression-report` HTML artifact, even
+when tests fail. If a shard cannot produce a report, the merge job fails and
+any uploaded merged report is incomplete. The existing pull request checks
+continue to run separately. Tests skipped by their own conditions remain skipped.
+
 ## Allure reports
 
 Playwright writes Allure results to `allure-results/` alongside its existing
 reports. Install Java 8 or later to use the Allure command-line tool. After a
 test run, use `npm run report` to generate and open the report locally.
+
+If an Allure module is missing, pull the branch containing the Allure changes
+and run `npm ci` from the project root to install the dependencies in the lockfile.
 
 Results accumulate across runs. Remove the `allure-results/` directory before
 a new run if you want a report containing only that run. Screenshots are

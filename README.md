@@ -16,6 +16,30 @@ Copy-Item .env.example .env
 
 `SHOP_API_URL` and `PRACTICE_API_URL` are reserved placeholders and are not currently read by the code. Never put real credentials or tokens in `.env.example`; local `.env` and Playwright auth state are ignored by Git.
 
+### After pulling dependency updates
+
+After pulling changes to `package-lock.json`, run `npm ci` to reinstall the
+locked dependencies. This replaces the local `node_modules` directory. CI also
+uses `npm ci`.
+
+The lockfile updates ESLint's indirect `cross-spawn` dependency from 7.0.6 to
+7.1.2. The earlier version is affected by
+[command injection](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) and
+[argument injection](https://github.com/advisories/GHSA-m6qr-m48x-3xhh)
+vulnerabilities on Windows when untrusted arguments are passed through
+`cmd.exe`. Exploitability in this project has not been established.
+
+After pulling this update, verify your installation with:
+
+```powershell
+npm ci
+npm ls cross-spawn
+npm audit
+```
+
+`npm ls` should show version 7.1.0 or later. Team members do not need to run
+`npm update cross-spawn` themselves.
+
 ## Project layout
 
 ```text

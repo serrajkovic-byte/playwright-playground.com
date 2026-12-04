@@ -3,9 +3,7 @@ import { createUser } from '../../../src/data/factories';
 import { expect, test } from '../../../src/fixtures/test';
 import { setAllureLabels } from '../../../src/utils/allure-labels';
 
-test('AUTH-08 API: Password is never returned in authentication responses', async ({
-  authApi,
-}) => {
+test('AUTH-08 API: Password is never returned in authentication responses', async ({ authApi }) => {
   await setAllureLabels({
     epic: 'Authentication',
     feature: 'Password handling',

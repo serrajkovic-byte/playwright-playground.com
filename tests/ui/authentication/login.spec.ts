@@ -91,9 +91,7 @@ test('AUTH-07: Logout clears the session and protected pages require sign-in', a
   await loginPage.login(user.email, user.password);
 
   await expect(loginPage.welcomeMessage(user.firstName)).toBeVisible();
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem('qa-shop-token')))
-    .toBeTruthy();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('qa-shop-token'))).toBeTruthy();
 
   await loginPage.logout();
 

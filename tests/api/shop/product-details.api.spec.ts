@@ -1,5 +1,10 @@
+import { Severity } from 'allure-js-commons';
+
 import { assertApiErrorBody, assertProductDetails } from '../../../src/api/schemas/product.schema';
 import { expect, test } from '../../../src/fixtures/test-fixtures';
+import { setAllureLabels } from '../../../src/utils/allure-labels';
+
+const ALLURE = { epic: 'Shop', feature: 'Product details' };
 
 const PRODUCT_SLUGS = [
   'aurora-4k-tv',
@@ -11,6 +16,8 @@ const PRODUCT_SLUGS = [
 
 test.describe('Product details API', () => {
   test('PDP-01: returns the full details of an existing product', async ({ shopApi }) => {
+    await setAllureLabels({ ...ALLURE, severity: Severity.CRITICAL });
+
     const response = await shopApi.getProductBySlug('aurora-oled-tv');
 
     expect(response.status()).toBe(200);
@@ -45,6 +52,8 @@ test.describe('Product details API', () => {
   });
 
   test('PDP-01: returns the options of a product that has options', async ({ shopApi }) => {
+    await setAllureLabels({ ...ALLURE, severity: Severity.CRITICAL });
+
     const response = await shopApi.getProductBySlug('aurora-4k-tv');
 
     expect(response.status()).toBe(200);
@@ -66,6 +75,8 @@ test.describe('Product details API', () => {
   });
 
   test('PDP-01: a sold-out product is still returned, with stock 0', async ({ shopApi }) => {
+    await setAllureLabels({ ...ALLURE, severity: Severity.CRITICAL });
+
     const response = await shopApi.getProductBySlug('cinema-qled-tv');
 
     expect(response.status()).toBe(200);
@@ -77,6 +88,8 @@ test.describe('Product details API', () => {
 
   for (const slug of PRODUCT_SLUGS) {
     test(`PDP-01: ${slug} returns a valid product`, async ({ shopApi }) => {
+      await setAllureLabels({ ...ALLURE, severity: Severity.CRITICAL });
+
       const response = await shopApi.getProductBySlug(slug);
 
       expect(response.status()).toBe(200);
@@ -88,6 +101,8 @@ test.describe('Product details API', () => {
   }
 
   test('PDP-02: returns not found for an unknown slug', async ({ shopApi }) => {
+    await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
+
     const response = await shopApi.getProductBySlug('does-not-exist');
 
     expect(response.status()).toBe(404);

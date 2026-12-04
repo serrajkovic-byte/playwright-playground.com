@@ -1,3 +1,4 @@
+import { CartApiClient } from '../api/clients/cart-api.client';
 import { ShopApiClient } from '../api/clients/shop-api.client';
 import { randomUUID } from 'node:crypto';
 import {
@@ -7,6 +8,8 @@ import {
   type BrowserContext,
 } from '@playwright/test';
 import { AuthApiClient } from '../api/clients/auth-api.client';
+import { InboxApiClient } from '../api/clients/inbox-api.client';
+import { OrdersApiClient } from '../api/clients/orders-api.client';
 import { createUser, type User } from '../data/factories';
 import { BasePage } from '../ui/pages/base.page';
 
@@ -23,6 +26,12 @@ type CartWithItems = {
   storageState: StorageState;
 };
 
+type Shopper = {
+  user: User;
+  token: string;
+  cartId: string;
+};
+
 type ShopperWithCart = {
   user: User;
   token: string;
@@ -31,11 +40,16 @@ type ShopperWithCart = {
 };
 
 type TestFixtures = {
+  cartApi: CartApiClient;
   shopApi: ShopApiClient;
   basePage: BasePage;
   authApi: AuthApiClient;
+  inboxApi: InboxApiClient;
   authedUser: AuthenticatedUser;
   cartWithItems: CartWithItems;
+  ordersApi: OrdersApiClient;
+  apiShopper: Shopper;
+  shopper: Shopper;
   shopperWithCart: ShopperWithCart;
 };
 
@@ -76,6 +90,18 @@ async function clearTestCart(
 }
 
 export const test = base.extend<TestFixtures>({
+  cartApi: async ({ request, baseURL }, use) => {
+    if (!baseURL) {
+      throw new Error('BASE_URL is required for the cart API fixture.');
+    }
+
+    const cartApi = new CartApiClient(request, baseURL);
+    try {
+      await use(cartApi);
+    } finally {
+      await cartApi.clear();
+    }
+  },
   shopApi: async ({ request, baseURL }, use) => {
     if (!baseURL) {
       throw new Error('BASE_URL is required for the shop API fixture.');
@@ -92,6 +118,20 @@ export const test = base.extend<TestFixtures>({
     }
 
     await use(new AuthApiClient(request, baseURL));
+  },
+  inboxApi: async ({ request, baseURL }, use) => {
+    if (!baseURL) {
+      throw new Error('BASE_URL is required for the inbox API fixture.');
+    }
+
+    await use(new InboxApiClient(request, baseURL));
+  },
+  ordersApi: async ({ request, baseURL }, use) => {
+    if (!baseURL) {
+      throw new Error('BASE_URL is required for the orders API fixture.');
+    }
+
+    await use(new OrdersApiClient(request, baseURL));
   },
   authedUser: async ({ authApi, baseURL }, use) => {
     if (!baseURL) {
@@ -157,6 +197,34 @@ export const test = base.extend<TestFixtures>({
     } finally {
       await clearTestCart(request, cartUrl, headers);
     }
+  },
+  apiShopper: async ({ request, baseURL, authedUser }, use) => {
+    if (!baseURL) {
+      throw new Error('BASE_URL is required for the API shopper fixture.');
+    }
+
+    const cartId = randomUUID();
+    const cartUrl = new URL('/api/shop/cart', baseURL).toString();
+    const headers = { 'X-Shop-Cart': cartId };
+    const cartResponse = await request.get(cartUrl, { headers });
+    await expect(cartResponse, 'Initializing the test cart failed').toBeOK();
+
+    try {
+      await use({ user: authedUser.user, token: authedUser.token, cartId });
+    } finally {
+      await clearTestCart(request, cartUrl, headers);
+    }
+  },
+  shopper: async ({ context, apiShopper }, use) => {
+    await context.addInitScript(
+      ({ id, token }) => {
+        localStorage.setItem('qa-shop-cart', id);
+        localStorage.setItem('qa-shop-token', token);
+      },
+      { id: apiShopper.cartId, token: apiShopper.token },
+    );
+
+    await use(apiShopper);
   },
   shopperWithCart: async ({ authedUser, cartWithItems, baseURL }, use) => {
     if (!baseURL) {

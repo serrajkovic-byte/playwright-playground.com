@@ -22,10 +22,10 @@ export class InboxApiClient extends BaseApiClient {
           const response = await this.list(email);
           expect(response.status()).toBe(200);
           const body = (await response.json()) as ShopInboxResponse;
-          return body.messages.find((message) => message.id === expected.id);
+          return body.messages;
         },
         { timeout },
       )
-      .toMatchObject(expected);
+      .toContainEqual(expect.objectContaining(expected));
   }
 }

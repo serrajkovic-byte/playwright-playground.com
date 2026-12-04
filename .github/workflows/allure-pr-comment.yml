@@ -1,0 +1,38 @@
+name: Link Allure Report
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- allure-report-link -->';
+            const report = 'https://serrajkovic-byte.github.io/playwright-playground.com/';
+            const body = `${marker}\n[Latest Allure report (main)](${report})`;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo,
+              issue_number,
+            });
+            const previous = comments.find(
+              comment => comment.user?.login === 'github-actions[bot]' && comment.body?.includes(marker),
+            );
+            if (previous) {
+              if (previous.body !== body) {
+                await github.rest.issues.updateComment({
+                  ...context.repo,
+                  comment_id: previous.id,
+                  body,
+                });
+              }
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number, body });
+            }

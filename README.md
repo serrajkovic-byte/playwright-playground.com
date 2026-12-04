@@ -109,13 +109,20 @@ reports. Install Java 8 or later to use the Allure command-line tool. After a
 test run, use `npm run report` to generate and open the report locally.
 
 [View the latest main-branch Allure report](https://serrajkovic-byte.github.io/playwright-playground.com/).
-After each completed Playwright CI push run on `main`, the Publish Allure Report
-workflow publishes its results and retains Allure trends in the `allure-history`
-branch. Historical report snapshots are not retained. It also publishes results
-from failed test runs when results exist; if
-CI stops before producing results, publication fails rather than publishing an
-empty report. Pull requests receive a link to the latest **main** report, not a
-report for the pull request itself.
+After a Playwright CI push run on `main`, the Publish Allure Report workflow
+publishes available results for successful, failed, and timed-out runs. Failed
+or incomplete suites are identified in the report title. If CI produces no
+results, publication fails and the previous report remains available. Cancelled
+and skipped runs are not published. Pull requests receive a link to the latest
+**main** report, not a report for the pull request itself.
+
+Allure trends are retained in the `allure-history` branch (up to 20 runs);
+historical report snapshots are not retained. Publications are serialized and
+older commits cannot replace newer reports. If a publication fails after it
+reserves the history branch, rerun that failed **Publish Allure Report**
+workflow to complete it before publishing another run. If it cannot be rerun,
+an administrator must inspect the deployed report and history branch and
+resolve the pending `publication.json` state before resuming.
 
 Repository administrators must enable GitHub Pages with **GitHub Actions** as
 the source and permit the workflow to write the `allure-history` branch and

@@ -18,7 +18,11 @@ concurrency:
 
 jobs:
   publish:
-    if: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'cancelled' }}
+    if: >-
+      ${{
+        github.event.workflow_run.event == 'push' &&
+        contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion)
+      }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment:
@@ -26,10 +30,15 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     env:
       HUSKY: 0
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+      SOURCE_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+      SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -42,34 +51,55 @@ jobs:
       - name: Download results from the completed main run
         uses: actions/download-artifact@v4
         with:
-          name: allure-results
+          name: allure-results-${{ github.event.workflow_run.run_attempt }}
           path: allure-results
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Restore Allure history
-        id: history
+      - name: Verify test results exist
         shell: bash
         run: |
-          if git ls-remote --exit-code --heads origin refs/heads/allure-history > /dev/null; then
-            git fetch --no-tags origin refs/heads/allure-history:refs/remotes/origin/allure-history
-            git archive refs/remotes/origin/allure-history history | tar -x -C allure-results
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            status=$?
-            if [ "$status" -ne 2 ]; then
-              exit "$status"
-            fi
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+          if ! find allure-results -type f -name '*-result.json' -print -quit | grep -q .; then
+            echo "::error::The main run produced no Allure test results; the existing report was not replaced."
+            exit 1
           fi
+      - name: Reserve publication
+        id: publication
+        run: node .github/scripts/allure-publication.mjs reserve
+      - name: Restore Allure history
+        if: ${{ steps.publication.outputs.publish == 'true' && steps.publication.outputs.history == 'true' }}
+        shell: bash
+        run: |
+          git archive refs/remotes/origin/allure-history history | tar -x -C allure-results
       - uses: actions/configure-pages@v5
+        if: ${{ steps.publication.outputs.publish == 'true' }}
+      - name: Check test suite completeness
+        if: ${{ steps.publication.outputs.publish == 'true' }}
+        id: completeness
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
+              ...context.repo,
+              run_id: context.payload.workflow_run.id,
+              attempt_number: context.payload.workflow_run.run_attempt,
+            });
+            const job = jobs.find(item => item.name === 'test');
+            const names = ['Run full suite excluding smoke tests', 'Run smoke tests on Chromium'];
+            const complete = names.every(name =>
+              job?.steps?.some(step => step.name === name && step.conclusion === 'success')
+            );
+            core.setOutput('complete', String(complete));
       - name: Add CI run information
+        if: ${{ steps.publication.outputs.publish == 'true' }}
         env:
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
           REPOSITORY: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
+          COMPLETE: ${{ steps.completeness.outputs.complete }}
         run: |
           node -e "require('fs').writeFileSync('allure-results/executor.json', JSON.stringify({
+            reportName: process.env.COMPLETE === 'true' ? 'Allure Report' : 'Allure Report - failed or incomplete CI run',
             name: 'GitHub Actions',
             type: 'github',
             buildName: 'Playwright CI #' + process.env.RUN_NUMBER,
@@ -77,32 +107,15 @@ jobs:
             buildUrl: process.env.SERVER_URL + '/' + process.env.REPOSITORY + '/actions/runs/' + process.env.RUN_ID
           }))"
       - name: Generate Allure report
+        if: ${{ steps.publication.outputs.publish == 'true' }}
         run: npx allure generate allure-results --clean -o allure-report
       - uses: actions/upload-pages-artifact@v3
+        if: ${{ steps.publication.outputs.publish == 'true' }}
         with:
           path: allure-report
       - uses: actions/deploy-pages@v4
+        if: ${{ steps.publication.outputs.publish == 'true' }}
         id: deploy
       - name: Save Allure history
-        env:
-          HISTORY_EXISTS: ${{ steps.history.outputs.exists }}
-        shell: bash
-        run: |
-          test -d allure-report/history
-          export GIT_INDEX_FILE="$RUNNER_TEMP/allure-history-index"
-          git read-tree --empty
-          while IFS= read -r -d '' file; do
-            blob=$(git hash-object -w "$file")
-            git update-index --add --cacheinfo "100644,$blob,history/${file#allure-report/history/}"
-          done < <(find allure-report/history -type f -print0)
-          tree=$(git write-tree)
-          if [ "$HISTORY_EXISTS" = true ]; then
-            parent=(-p refs/remotes/origin/allure-history)
-          else
-            parent=()
-          fi
-          commit=$(git -c user.name='github-actions[bot]' \
-            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit-tree "$tree" "${parent[@]}" -m "Update Allure history for CI run ${{ github.event.workflow_run.id }}" \
-            -m 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>')
-          git push origin "$commit:refs/heads/allure-history"
+        if: ${{ steps.publication.outputs.publish == 'true' }}
+        run: node .github/scripts/allure-publication.mjs finish

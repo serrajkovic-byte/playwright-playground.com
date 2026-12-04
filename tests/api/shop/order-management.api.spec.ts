@@ -13,38 +13,75 @@ test.beforeEach(async () => {
   });
 });
 
-test("ORD-09: requires a token and lists only the authenticated user's orders", async ({
+test("ORD-09: requires authentication and isolates each user's order list", async ({
   apiShopper,
+  authApi,
+  cartWithItems,
   ordersApi,
   request,
 }) => {
-  const headers = headersFor(apiShopper);
-  await addCompactTv(request, headers);
+  const userAHeaders = headersFor(apiShopper);
+  const userAAuthHeaders = { Authorization: userAHeaders.Authorization };
+  const userB = createUser();
+  const registration = await authApi.register(userB);
+  await expect(registration, 'Registering User B failed').toBeOK();
+  const body = (await registration.json()) as { token: string };
+  const userBHeaders = {
+    Authorization: `Bearer ${body.token}`,
+    'X-Shop-Cart': cartWithItems.cartId,
+  };
+  const userBAuthHeaders = { Authorization: userBHeaders.Authorization };
 
-  let orderId: string | undefined;
+  let userAOrderId: string | undefined;
+  let userBOrderId: string | undefined;
   try {
-    const unauthenticated = await ordersApi.list();
-    expect(unauthenticated.status()).toBe(401);
+    await addCompactTv(request, userAHeaders);
 
-    const created = await ordersApi.create(
-      headers,
+    const userAOrderResponse = await ordersApi.create(
+      userAHeaders,
       createOrderPayload(apiShopper.user.email, { delivery: 'standard' }),
     );
-    expect(created.status()).toBe(201);
+    expect(userAOrderResponse.status()).toBe(201);
+    const userAOrder = (await userAOrderResponse.json()) as ShopOrder;
+    userAOrderId = userAOrder.id;
 
-    const order = (await created.json()) as ShopOrder;
-    orderId = order.id;
+    const userBOrderResponse = await ordersApi.create(
+      userBHeaders,
+      createOrderPayload(userB.email, { delivery: 'standard' }),
+    );
+    expect(userBOrderResponse.status()).toBe(201);
+    const userBOrder = (await userBOrderResponse.json()) as ShopOrder;
+    userBOrderId = userBOrder.id;
 
-    const listed = await ordersApi.list({ Authorization: headers.Authorization });
-    await expect(listed).toBeOK();
-    const response = (await listed.json()) as { orders: ShopOrder[] };
-    expect(response.orders).toEqual([
-      expect.objectContaining({ id: order.id, email: apiShopper.user.email }),
-    ]);
+    const userAOrdersResponse = await ordersApi.list(userAAuthHeaders);
+    await expect(userAOrdersResponse).toBeOK();
+    const userAOrders = (await userAOrdersResponse.json()) as { orders: ShopOrder[] };
+    expect(userAOrders.orders).toContainEqual(
+      expect.objectContaining({ id: userAOrder.id, email: apiShopper.user.email }),
+    );
+    expect(userAOrders.orders).not.toContainEqual(
+      expect.objectContaining({ id: userBOrder.id, email: userB.email }),
+    );
+
+    const userBOrdersResponse = await ordersApi.list(userBAuthHeaders);
+    await expect(userBOrdersResponse).toBeOK();
+    const userBOrders = (await userBOrdersResponse.json()) as { orders: ShopOrder[] };
+    expect(userBOrders.orders).toContainEqual(
+      expect.objectContaining({ id: userBOrder.id, email: userB.email }),
+    );
+    expect(userBOrders.orders).not.toContainEqual(
+      expect.objectContaining({ id: userAOrder.id, email: apiShopper.user.email }),
+    );
+
+    const unauthenticated = await ordersApi.list();
+    expect(unauthenticated.status()).toBe(401);
   } finally {
-    if (orderId) {
-      const cleanup = await ordersApi.cancel(orderId, headers);
-      await expect(cleanup, 'Cancelling the ORD-09 test order failed').toBeOK();
+    const cleanupResponses = await Promise.all([
+      ...(userAOrderId ? [ordersApi.cancel(userAOrderId, userAHeaders)] : []),
+      ...(userBOrderId ? [ordersApi.cancel(userBOrderId, userBHeaders)] : []),
+    ]);
+    for (const cleanup of cleanupResponses) {
+      await expect(cleanup, 'Cancelling an ORD-09 test order failed').toBeOK();
     }
   }
 });

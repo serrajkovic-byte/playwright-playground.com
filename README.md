@@ -41,7 +41,7 @@ See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and we
 
 ## Playwright configuration
 
-`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, and `mobile` projects, plus a `setup` project for browser authentication. It uses `BASE_URL` as the base URL, retries twice on CI and not locally, captures traces on first retry, and configures list/HTML reporters locally plus JUnit on CI.
+`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, `mobile` (Pixel 7), and `mobile-iphone` (iPhone 14) projects, plus a `setup` project for browser authentication. The iPhone project runs smoke tests only. It uses `BASE_URL` as the base URL, retries twice on CI and not locally, captures traces on first retry, and configures list/HTML reporters locally plus JUnit on CI.
 
 ## Commands
 
@@ -83,7 +83,8 @@ formatting, and TypeScript checks. Pinning the runner makes the environment
 more consistent but does not prevent package-server outages.
 
 The workflow installs Playwright browsers and system dependencies, runs the
-full test suite excluding `@smoke` tests, then runs the smoke tests on Chromium.
+full test suite excluding `@smoke` tests, then runs the catalog and guest checkout
+smoke tests on Chromium, Firefox, WebKit, Pixel 7, and iPhone 14 emulation.
 The Playwright HTML report is uploaded as a workflow artifact and retained for
 30 days.
 
@@ -97,7 +98,7 @@ from the pull request's workflow run, extract it into the test's
 Run the smoke tests locally with:
 
 ```powershell
-npx playwright test --project=chromium --grep "@smoke"
+npx playwright test --project=chromium --project=firefox --project=webkit --project=mobile --project=mobile-iphone --grep "@smoke"
 ```
 
 ## Regression tests

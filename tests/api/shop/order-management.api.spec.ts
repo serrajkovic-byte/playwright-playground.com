@@ -297,12 +297,13 @@ test("ORD-14: prevents User B from cancelling User A's order", async ({
   } finally {
     if (orderId) {
       const current = await ordersApi.get(orderId, headers);
-      if (current.ok()) {
-        const currentOrder = (await current.json()) as ShopOrder;
-        if (currentOrder.status === 'Processing') {
-          const cleanup = await ordersApi.cancel(orderId, headers);
-          await expect(cleanup, 'Cancelling the ORD-14 test order failed').toBeOK();
-        }
+      await expect(current, 'Reading the ORD-14 test order before cleanup failed').toBeOK();
+      const currentOrder = (await current.json()) as ShopOrder;
+      if (currentOrder.status === 'Processing') {
+        const cleanup = await ordersApi.cancel(orderId, headers);
+        await expect(cleanup, 'Cancelling the ORD-14 test order failed').toBeOK();
+      } else {
+        expect(['Cancelled', 'Shipped']).toContain(currentOrder.status);
       }
     }
   }

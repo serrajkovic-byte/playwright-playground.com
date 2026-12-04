@@ -120,8 +120,10 @@ After a Playwright CI push run on `main`, the Publish Allure Report workflow
 publishes available results for successful, failed, and timed-out runs. Failed
 or incomplete suites are identified in the report title. If CI produces no
 results, publication fails and the previous report remains available. Cancelled
-and skipped runs are not published. Pull requests receive a link to the latest
-**main** report, not a report for the pull request itself.
+and skipped runs are not published. Pull requests from branches in this
+repository receive a link to the latest **main** report, not a report for the
+pull request itself. Pull requests from forks normally have a read-only token,
+so the workflow cannot post the link for them.
 
 Allure trends are retained in the `allure-history` branch (up to 20 runs);
 historical report snapshots are not retained. Publications are serialized and

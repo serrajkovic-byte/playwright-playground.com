@@ -19,7 +19,7 @@ export class AuthApiClient extends BaseApiClient {
   }
 
   getAccount(token: string) {
-    return this.get('/api/shop/me', {
+    return this.getResource('/api/shop/me', {
       headers: { Authorization: `Bearer ${token}` },
     });
   }

@@ -70,7 +70,7 @@ export class CartApiClient extends BaseApiClient {
   async clear(): Promise<void> {
     const response = await this.getCart();
     if (!response.ok()) {
-      return;
+      throw new Error(`Reading the cart for cleanup failed with status ${response.status()}.`);
     }
 
     const body: unknown = await response.json();

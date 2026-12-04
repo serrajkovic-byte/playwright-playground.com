@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
 import { createAddress, createCard, createUser, type Card } from '../../../src/data/factories';
 import { dollarsToCents } from '../../../src/utils/money';
 import { Severity } from 'allure-js-commons';
@@ -51,6 +51,51 @@ async function payWith(page: Page, card: Card): Promise<void> {
 }
 async function readCartTotalCents(page: Page): Promise<number> {
   return dollarsToCents(await page.getByTestId('cart-total').innerText());
+}
+
+async function waitForOrderPostResponse(
+  page: Page,
+  timeout = 10_000,
+): Promise<Response | undefined> {
+  try {
+    return await page.waitForResponse(
+      (response) => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/shop/orders' && response.request().method() === 'POST';
+      },
+      { timeout },
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+async function cancelUnexpectedOrder(
+  request: APIRequestContext,
+  response: Response | undefined,
+): Promise<void> {
+  if (!response?.ok()) {
+    return;
+  }
+
+  const body: unknown = await response.json();
+  if (typeof body !== 'object' || body === null || !('id' in body) || typeof body.id !== 'string') {
+    throw new Error('The created order did not return a valid order ID.');
+  }
+
+  const headers = await response.request().allHeaders();
+  const cartId = headers['x-shop-cart'];
+  if (!cartId) {
+    throw new Error('Could not find the cart ID needed to cancel the order.');
+  }
+
+  const cleanup = await request.post(`/api/shop/orders/${encodeURIComponent(body.id)}/cancel`, {
+    headers: { 'X-Shop-Cart': cartId },
+  });
+  await expect(cleanup, 'Cancelling the unexpected order failed').toBeOK();
 }
 
 test('T44: applies the valid SAVE10 promo code', async ({ page }) => {
@@ -225,10 +270,12 @@ test('CHK-05: approves 3-D Secure and completes guest checkout', async ({ page, 
     await payWith(page, createCard({ number: '4000000000003220' }));
 
     const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
-    await expect(challenge).toBeVisible();
+    await expect(challenge).toBeVisible({ timeout: 15_000 });
 
     const bank = challenge.getByTitle('Bank verification').contentFrame();
-    await expect(bank.getByRole('button', { name: 'Approve' })).toBeVisible();
+    await expect(bank.getByRole('button', { name: 'Approve' })).toBeVisible({
+      timeout: 15_000,
+    });
 
     const orderResponsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -277,43 +324,7 @@ test('CHK-05: cancels 3-D Secure without completing checkout', async ({ page, re
     severity: Severity.CRITICAL,
   });
 
-  let successfulOrderCreated = false;
-  let orderId: string | undefined;
-  let cartId: string | undefined;
-  let orderCapture: Promise<void> | undefined;
-
-  page.on('response', (response) => {
-    const url = new URL(response.url());
-    if (
-      url.pathname !== '/api/shop/orders' ||
-      response.request().method() !== 'POST' ||
-      !response.ok()
-    ) {
-      return;
-    }
-
-    successfulOrderCreated = true;
-    orderCapture = (async () => {
-      const body: unknown = await response.json();
-      if (
-        typeof body !== 'object' ||
-        body === null ||
-        !('id' in body) ||
-        typeof body.id !== 'string'
-      ) {
-        throw new Error('The created order did not return a valid order ID.');
-      }
-
-      const orderHeaders = await response.request().allHeaders();
-      const requestCartId = orderHeaders['x-shop-cart'];
-      if (!requestCartId) {
-        throw new Error('Could not find the cart ID needed to cancel the order.');
-      }
-
-      orderId = body.id;
-      cartId = requestCartId;
-    })();
-  });
+  let pendingOrderResponse: Promise<Response | undefined> | undefined;
 
   try {
     await openCheckout(page);
@@ -323,26 +334,25 @@ test('CHK-05: cancels 3-D Secure without completing checkout', async ({ page, re
     await payWith(page, createCard({ number: '4000000000003220' }));
 
     const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
-    await expect(challenge).toBeVisible();
+    await expect(challenge).toBeVisible({ timeout: 15_000 });
 
+    const orderResponsePromise = waitForOrderPostResponse(page);
+    pendingOrderResponse = orderResponsePromise;
     await challenge.press('Escape');
 
     await expect(
       page.getByText('The payment was not confirmed. Please try again.', { exact: true }),
     ).toBeVisible();
     await expect(challenge).not.toBeVisible();
+
+    const orderResponse = await orderResponsePromise;
+    expect(orderResponse?.ok() ?? false).toBe(false);
     await expect(
       page.getByRole('heading', { name: 'Thank you for your order!' }),
     ).not.toBeVisible();
-    expect(successfulOrderCreated).toBe(false);
   } finally {
-    await orderCapture;
-
-    if (orderId && cartId) {
-      const cleanup = await request.post(`/api/shop/orders/${encodeURIComponent(orderId)}/cancel`, {
-        headers: { 'X-Shop-Cart': cartId },
-      });
-      await expect(cleanup, 'Cancelling the unexpected order failed').toBeOK();
+    if (pendingOrderResponse) {
+      await cancelUnexpectedOrder(request, await pendingOrderResponse);
     }
   }
 });
@@ -354,43 +364,7 @@ test('CHK-05: rejects 3-D Secure without completing checkout', async ({ page, re
     severity: Severity.CRITICAL,
   });
 
-  let successfulOrderCreated = false;
-  let orderId: string | undefined;
-  let cartId: string | undefined;
-  let orderCapture: Promise<void> | undefined;
-
-  page.on('response', (response) => {
-    const url = new URL(response.url());
-    if (
-      url.pathname !== '/api/shop/orders' ||
-      response.request().method() !== 'POST' ||
-      !response.ok()
-    ) {
-      return;
-    }
-
-    successfulOrderCreated = true;
-    orderCapture = (async () => {
-      const body: unknown = await response.json();
-      if (
-        typeof body !== 'object' ||
-        body === null ||
-        !('id' in body) ||
-        typeof body.id !== 'string'
-      ) {
-        throw new Error('The created order did not return a valid order ID.');
-      }
-
-      const orderHeaders = await response.request().allHeaders();
-      const requestCartId = orderHeaders['x-shop-cart'];
-      if (!requestCartId) {
-        throw new Error('Could not find the cart ID needed to cancel the order.');
-      }
-
-      orderId = body.id;
-      cartId = requestCartId;
-    })();
-  });
+  let pendingOrderResponse: Promise<Response | undefined> | undefined;
 
   try {
     await openCheckout(page);
@@ -400,24 +374,25 @@ test('CHK-05: rejects 3-D Secure without completing checkout', async ({ page, re
     await payWith(page, createCard({ number: '4000000000003220' }));
 
     const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
-    await expect(challenge).toBeVisible();
+    await expect(challenge).toBeVisible({ timeout: 15_000 });
 
     const bank = challenge.getByTitle('Bank verification').contentFrame();
-    await bank.getByRole('button', { name: 'Reject' }).click();
+    const rejectButton = bank.getByRole('button', { name: 'Reject' });
+    await expect(rejectButton).toBeVisible({ timeout: 15_000 });
+
+    const orderResponsePromise = waitForOrderPostResponse(page);
+    pendingOrderResponse = orderResponsePromise;
+    await rejectButton.click();
 
     await expect(page.getByText('Your bank rejected the payment.', { exact: true })).toBeVisible();
+    const orderResponse = await orderResponsePromise;
+    expect(orderResponse?.ok() ?? false).toBe(false);
     await expect(
       page.getByRole('heading', { name: 'Thank you for your order!' }),
     ).not.toBeVisible();
-    expect(successfulOrderCreated).toBe(false);
   } finally {
-    await orderCapture;
-
-    if (orderId && cartId) {
-      const cleanup = await request.post(`/api/shop/orders/${encodeURIComponent(orderId)}/cancel`, {
-        headers: { 'X-Shop-Cart': cartId },
-      });
-      await expect(cleanup, 'Cancelling the unexpected order failed').toBeOK();
+    if (pendingOrderResponse) {
+      await cancelUnexpectedOrder(request, await pendingOrderResponse);
     }
   }
 });

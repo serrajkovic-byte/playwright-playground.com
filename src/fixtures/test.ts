@@ -1,3 +1,4 @@
+import { CartApiClient } from '../api/clients/cart-api.client';
 import { ShopApiClient } from '../api/clients/shop-api.client';
 import { randomUUID } from 'node:crypto';
 import {
@@ -31,6 +32,7 @@ type ShopperWithCart = {
 };
 
 type TestFixtures = {
+  cartApi: CartApiClient;
   shopApi: ShopApiClient;
   basePage: BasePage;
   authApi: AuthApiClient;
@@ -76,6 +78,18 @@ async function clearTestCart(
 }
 
 export const test = base.extend<TestFixtures>({
+  cartApi: async ({ request, baseURL }, use) => {
+    if (!baseURL) {
+      throw new Error('BASE_URL is required for the cart API fixture.');
+    }
+
+    const cartApi = new CartApiClient(request, baseURL);
+    try {
+      await use(cartApi);
+    } finally {
+      await cartApi.clear();
+    }
+  },
   shopApi: async ({ request, baseURL }, use) => {
     if (!baseURL) {
       throw new Error('BASE_URL is required for the shop API fixture.');

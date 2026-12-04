@@ -33,7 +33,7 @@ export class CartApiClient extends BaseApiClient {
   /** GET /api/shop/cart, optionally priced for a delivery method. */
   getCart(delivery?: DeliveryMethod): Promise<APIResponse> {
     const query = delivery ? `?delivery=${delivery}` : '';
-    return this.get(`/api/shop/cart${query}`, { headers: this.cartHeaders() });
+    return this.getResource(`/api/shop/cart${query}`, { headers: this.cartHeaders() });
   }
 
   /** POST /api/shop/cart/items */

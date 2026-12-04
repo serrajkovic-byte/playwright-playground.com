@@ -107,7 +107,11 @@ test('ORD-10: returns the requested order and 404 for an unknown order ID', asyn
 
     const fetched = await ordersApi.get(order.id, headers);
     await expect(fetched).toBeOK();
-    expect(await fetched.json()).toMatchObject(order);
+    expect(await fetched.json()).toMatchObject({
+      ...order,
+      id: order.id,
+      status: 'Processing',
+    });
 
     const missing = await ordersApi.get('no-such-qa-order', headers);
     expect(missing.status()).toBe(404);
@@ -227,9 +231,25 @@ test('ORD-13: rejects a second cancellation after the order is Cancelled', async
       status: 'Cancelled',
     });
 
+    const persistedAfterFirstCancellation = await ordersApi.get(order.id, headers);
+    await expect(persistedAfterFirstCancellation).toBeOK();
+    expect(await persistedAfterFirstCancellation.json()).toMatchObject({
+      ...order,
+      id: order.id,
+      status: 'Cancelled',
+    });
+
     const repeatedCancellation = await ordersApi.cancel(order.id, headers);
     expect(repeatedCancellation.status()).toBe(409);
     expect(await repeatedCancellation.json()).toMatchObject({ code: 'NOT_CANCELLABLE' });
+
+    const persistedAfterRepeatedCancellation = await ordersApi.get(order.id, headers);
+    await expect(persistedAfterRepeatedCancellation).toBeOK();
+    expect(await persistedAfterRepeatedCancellation.json()).toMatchObject({
+      ...order,
+      id: order.id,
+      status: 'Cancelled',
+    });
   } finally {
     if (orderId) {
       const cleanup = await ordersApi.cancel(orderId, headers);
@@ -269,7 +289,11 @@ test("ORD-14: prevents User B from cancelling User A's order", async ({
 
     const userAOrder = await ordersApi.get(order.id, headers);
     await expect(userAOrder).toBeOK();
-    expect((await userAOrder.json()).status).toBe('Processing');
+    expect(await userAOrder.json()).toMatchObject({
+      ...order,
+      id: order.id,
+      status: 'Processing',
+    });
   } finally {
     if (orderId) {
       const current = await ordersApi.get(orderId, headers);

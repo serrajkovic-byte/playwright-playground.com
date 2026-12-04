@@ -18,9 +18,9 @@ export class AuthApiClient extends BaseApiClient {
     });
   }
 
-  getAccount(token: string) {
+  getAccount(token?: string) {
     return this.getResource('/api/shop/me', {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     });
   }
 }

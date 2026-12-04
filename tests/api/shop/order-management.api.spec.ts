@@ -86,6 +86,43 @@ test("ORD-09: requires authentication and isolates each user's order list", asyn
   }
 });
 
+test('ORD-10: returns the requested order and 404 for an unknown order ID', async ({
+  apiShopper,
+  ordersApi,
+  request,
+}) => {
+  const headers = headersFor(apiShopper);
+  await addCompactTv(request, headers);
+
+  let orderId: string | undefined;
+  try {
+    const created = await ordersApi.create(
+      headers,
+      createOrderPayload(apiShopper.user.email, { delivery: 'standard' }),
+    );
+    expect(created.status()).toBe(201);
+
+    const order = (await created.json()) as ShopOrder;
+    orderId = order.id;
+
+    const fetched = await ordersApi.get(order.id, headers);
+    await expect(fetched).toBeOK();
+    expect(await fetched.json()).toMatchObject({
+      ...order,
+      id: order.id,
+      status: 'Processing',
+    });
+
+    const missing = await ordersApi.get('no-such-qa-order', headers);
+    expect(missing.status()).toBe(404);
+  } finally {
+    if (orderId) {
+      const cleanup = await ordersApi.cancel(orderId, headers);
+      await expect(cleanup, 'Cancelling the ORD-10 test order failed').toBeOK();
+    }
+  }
+});
+
 test("ORD-11: prevents User B from reading User A's order", async ({
   apiShopper,
   authApi,
@@ -162,6 +199,111 @@ test('ORD-12: cancels an order while Processing and returns Cancelled status', a
     if (orderId) {
       const cleanup = await ordersApi.cancel(orderId, headers);
       await expect(cleanup, 'Cancelling the ORD-12 test order failed').toBeOK();
+    }
+  }
+});
+
+test('ORD-13: rejects a second cancellation after the order is Cancelled', async ({
+  apiShopper,
+  ordersApi,
+  request,
+}) => {
+  const headers = headersFor(apiShopper);
+  await addCompactTv(request, headers);
+
+  let orderId: string | undefined;
+  try {
+    const created = await ordersApi.create(
+      headers,
+      createOrderPayload(apiShopper.user.email, { delivery: 'standard' }),
+    );
+    expect(created.status()).toBe(201);
+
+    const order = (await created.json()) as ShopOrder;
+    orderId = order.id;
+
+    const firstCancellation = await ordersApi.cancel(order.id, headers);
+    await expect(firstCancellation).toBeOK();
+    orderId = undefined;
+    expect(await firstCancellation.json()).toMatchObject({
+      id: order.id,
+      cancelled: true,
+      status: 'Cancelled',
+    });
+
+    const persistedAfterFirstCancellation = await ordersApi.get(order.id, headers);
+    await expect(persistedAfterFirstCancellation).toBeOK();
+    expect(await persistedAfterFirstCancellation.json()).toMatchObject({
+      ...order,
+      id: order.id,
+      status: 'Cancelled',
+    });
+
+    const repeatedCancellation = await ordersApi.cancel(order.id, headers);
+    expect(repeatedCancellation.status()).toBe(409);
+    expect(await repeatedCancellation.json()).toMatchObject({ code: 'NOT_CANCELLABLE' });
+
+    const persistedAfterRepeatedCancellation = await ordersApi.get(order.id, headers);
+    await expect(persistedAfterRepeatedCancellation).toBeOK();
+    expect(await persistedAfterRepeatedCancellation.json()).toMatchObject({
+      ...order,
+      id: order.id,
+      status: 'Cancelled',
+    });
+  } finally {
+    if (orderId) {
+      const cleanup = await ordersApi.cancel(orderId, headers);
+      await expect(cleanup, 'Cancelling the ORD-13 test order failed').toBeOK();
+    }
+  }
+});
+
+test("ORD-14: prevents User B from cancelling User A's order", async ({
+  apiShopper,
+  authApi,
+  ordersApi,
+  request,
+}) => {
+  const headers = headersFor(apiShopper);
+  await addCompactTv(request, headers);
+
+  let orderId: string | undefined;
+  try {
+    const created = await ordersApi.create(
+      headers,
+      createOrderPayload(apiShopper.user.email, { delivery: 'standard' }),
+    );
+    expect(created.status()).toBe(201);
+
+    const order = (await created.json()) as ShopOrder;
+    orderId = order.id;
+
+    const userB = createUser();
+    const registration = await authApi.register(userB);
+    await expect(registration, 'Registering User B failed').toBeOK();
+    const body = (await registration.json()) as { token: string };
+    const userBHeaders = { Authorization: `Bearer ${body.token}` };
+
+    const userBCancellation = await ordersApi.cancel(order.id, userBHeaders);
+    expect(userBCancellation.status()).toBe(404);
+
+    const userAOrder = await ordersApi.get(order.id, headers);
+    await expect(userAOrder).toBeOK();
+    expect(await userAOrder.json()).toMatchObject({
+      ...order,
+      id: order.id,
+      status: 'Processing',
+    });
+  } finally {
+    if (orderId) {
+      const current = await ordersApi.get(orderId, headers);
+      if (current.ok()) {
+        const currentOrder = (await current.json()) as ShopOrder;
+        if (currentOrder.status === 'Processing') {
+          const cleanup = await ordersApi.cancel(orderId, headers);
+          await expect(cleanup, 'Cancelling the ORD-14 test order failed').toBeOK();
+        }
+      }
     }
   }
 });

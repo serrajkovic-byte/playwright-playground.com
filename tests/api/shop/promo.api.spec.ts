@@ -107,6 +107,101 @@ for (const code of ['', 'NOT-A-REAL-PROMO-CODE', 'SUMMER25']) {
   });
 }
 
+test('PROMO-02: API rejects WELCOME20 below its $200 minimum', async ({
+  request,
+  cartWithItems,
+}) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Promo',
+    severity: Severity.NORMAL,
+  });
+
+  const cartId = cartWithItems.cartId;
+  const headers = { 'X-Shop-Cart': cartId };
+  const originalTotal = await readCartTotalCents(request, cartId);
+
+  // The fixture uses the $199 Compact HD TV.
+  expect(originalTotal).toBeLessThan(20_000);
+
+  let promoApplied = false;
+
+  try {
+    const response = await request.post(PROMO_ROUTE, {
+      headers,
+      data: { code: 'WELCOME20' },
+    });
+    promoApplied = response.ok();
+
+    expect(response.status()).toBe(200);
+
+    const body: unknown = await response.json();
+
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('promoWarning' in body) ||
+      typeof body.promoWarning !== 'string' ||
+      !('discountCents' in body) ||
+      typeof body.discountCents !== 'number' ||
+      !('totalCents' in body) ||
+      typeof body.totalCents !== 'number'
+    ) {
+      throw new Error('Rejected WELCOME20 response did not contain the expected cart fields.');
+    }
+
+    expect(body.promoWarning).toBe('WELCOME20 needs a minimum spend of $200.00.');
+    expect(body.discountCents).toBe(0);
+    expect(body.totalCents).toBe(originalTotal);
+    expect(await readCartTotalCents(request, cartId)).toBe(originalTotal);
+  } finally {
+    // Protects against a regression that applies the promo instead of rejecting it.
+    if (promoApplied) {
+      await removePromo(request, cartId);
+    }
+  }
+});
+
+test('PROMO-04: API applies WELCOME20 to a cart above $200', async ({ request, cartWithItems }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Promo',
+    severity: Severity.NORMAL,
+  });
+
+  const cartId = cartWithItems.cartId;
+  const headers = { 'X-Shop-Cart': cartId };
+
+  const addMouseResponse = await request.post('/api/shop/cart/items', {
+    headers,
+    data: { slug: 'wireless-mouse', quantity: 1, option: null },
+  });
+  await expect(addMouseResponse, 'Adding the Wireless Mouse failed').toBeOK();
+
+  const originalTotal = await readCartTotalCents(request, cartId);
+  // $199 Compact HD TV + $29 Wireless Mouse should exceed the $200 minimum.
+  expect(originalTotal, 'This test needs a cart of at least $200').toBeGreaterThanOrEqual(20_000);
+
+  let promoApplied = false;
+
+  try {
+    const response = await request.post(PROMO_ROUTE, {
+      headers,
+      data: { code: 'WELCOME20' },
+    });
+    promoApplied = response.ok();
+    await expect(response, 'Applying WELCOME20 failed').toBeOK();
+
+    const discountedTotal = await readCartTotalCents(request, cartId);
+    const expectedDiscount = 2_000; // WELCOME20 takes $20 off
+    expect(discountedTotal).toBe(originalTotal - expectedDiscount);
+  } finally {
+    if (promoApplied) {
+      await removePromo(request, cartId);
+    }
+  }
+});
+
 test('PROMO-03: removing SAVE10 restores the original cart total', async ({
   request,
   cartWithItems,

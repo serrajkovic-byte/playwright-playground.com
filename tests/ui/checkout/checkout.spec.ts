@@ -270,75 +270,154 @@ test('CHK-05: approves 3-D Secure and completes guest checkout', async ({ page, 
   }
 });
 
-test('CHK-05: cancels 3-D Secure without completing checkout', async ({ page }) => {
+test('CHK-05: cancels 3-D Secure without completing checkout', async ({ page, request }) => {
   await setAllureLabels({
     epic: 'Shop',
     feature: 'Checkout',
     severity: Severity.CRITICAL,
   });
+
   let successfulOrderCreated = false;
+  let orderId: string | undefined;
+  let cartId: string | undefined;
+  let orderCapture: Promise<void> | undefined;
 
   page.on('response', (response) => {
     const url = new URL(response.url());
     if (
-      url.pathname === '/api/shop/orders' &&
-      response.request().method() === 'POST' &&
-      response.ok()
+      url.pathname !== '/api/shop/orders' ||
+      response.request().method() !== 'POST' ||
+      !response.ok()
     ) {
-      successfulOrderCreated = true;
+      return;
     }
+
+    successfulOrderCreated = true;
+    orderCapture = (async () => {
+      const body: unknown = await response.json();
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        !('id' in body) ||
+        typeof body.id !== 'string'
+      ) {
+        throw new Error('The created order did not return a valid order ID.');
+      }
+
+      const orderHeaders = await response.request().allHeaders();
+      const requestCartId = orderHeaders['x-shop-cart'];
+      if (!requestCartId) {
+        throw new Error('Could not find the cart ID needed to cancel the order.');
+      }
+
+      orderId = body.id;
+      cartId = requestCartId;
+    })();
   });
 
-  await openCheckout(page);
-  await page.getByRole('button', { name: 'Continue as guest' }).click();
-  await fillCheckoutDetails(page);
-  await page.getByRole('button', { name: 'Continue to payment' }).click();
-  await payWith(page, createCard({ number: '4000000000003220' }));
+  try {
+    await openCheckout(page);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await fillCheckoutDetails(page);
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+    await payWith(page, createCard({ number: '4000000000003220' }));
 
-  const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
-  await expect(challenge).toBeVisible();
+    const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
+    await expect(challenge).toBeVisible();
 
-  await challenge.press('Escape');
+    await challenge.press('Escape');
 
-  await expect(
-    page.getByText('The payment was not confirmed. Please try again.', { exact: true }),
-  ).toBeVisible();
-  await expect(challenge).not.toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Thank you for your order!' })).not.toBeVisible();
-  expect(successfulOrderCreated).toBe(false);
+    await expect(
+      page.getByText('The payment was not confirmed. Please try again.', { exact: true }),
+    ).toBeVisible();
+    await expect(challenge).not.toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Thank you for your order!' }),
+    ).not.toBeVisible();
+    expect(successfulOrderCreated).toBe(false);
+  } finally {
+    await orderCapture;
+
+    if (orderId && cartId) {
+      const cleanup = await request.post(`/api/shop/orders/${encodeURIComponent(orderId)}/cancel`, {
+        headers: { 'X-Shop-Cart': cartId },
+      });
+      await expect(cleanup, 'Cancelling the unexpected order failed').toBeOK();
+    }
+  }
 });
-test('CHK-05: rejects 3-D Secure without completing checkout', async ({ page }) => {
+
+test('CHK-05: rejects 3-D Secure without completing checkout', async ({ page, request }) => {
   await setAllureLabels({
     epic: 'Shop',
     feature: 'Checkout',
     severity: Severity.CRITICAL,
   });
+
   let successfulOrderCreated = false;
+  let orderId: string | undefined;
+  let cartId: string | undefined;
+  let orderCapture: Promise<void> | undefined;
 
   page.on('response', (response) => {
     const url = new URL(response.url());
     if (
-      url.pathname === '/api/shop/orders' &&
-      response.request().method() === 'POST' &&
-      response.ok()
+      url.pathname !== '/api/shop/orders' ||
+      response.request().method() !== 'POST' ||
+      !response.ok()
     ) {
-      successfulOrderCreated = true;
+      return;
     }
+
+    successfulOrderCreated = true;
+    orderCapture = (async () => {
+      const body: unknown = await response.json();
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        !('id' in body) ||
+        typeof body.id !== 'string'
+      ) {
+        throw new Error('The created order did not return a valid order ID.');
+      }
+
+      const orderHeaders = await response.request().allHeaders();
+      const requestCartId = orderHeaders['x-shop-cart'];
+      if (!requestCartId) {
+        throw new Error('Could not find the cart ID needed to cancel the order.');
+      }
+
+      orderId = body.id;
+      cartId = requestCartId;
+    })();
   });
 
-  await openCheckout(page);
-  await page.getByRole('button', { name: 'Continue as guest' }).click();
-  await fillCheckoutDetails(page);
-  await page.getByRole('button', { name: 'Continue to payment' }).click();
-  await payWith(page, createCard({ number: '4000000000003220' }));
+  try {
+    await openCheckout(page);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await fillCheckoutDetails(page);
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+    await payWith(page, createCard({ number: '4000000000003220' }));
 
-  const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
-  await expect(challenge).toBeVisible();
+    const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
+    await expect(challenge).toBeVisible();
 
-  const bank = challenge.getByTitle('Bank verification').contentFrame();
-  await bank.getByRole('button', { name: 'Reject' }).click();
+    const bank = challenge.getByTitle('Bank verification').contentFrame();
+    await bank.getByRole('button', { name: 'Reject' }).click();
 
-  await expect(page.getByText('Your bank rejected the payment.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Thank you for your order!' })).not.toBeVisible();
-  expect(successfulOrderCreated).toBe(false);
+    await expect(page.getByText('Your bank rejected the payment.', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Thank you for your order!' }),
+    ).not.toBeVisible();
+    expect(successfulOrderCreated).toBe(false);
+  } finally {
+    await orderCapture;
+
+    if (orderId && cartId) {
+      const cleanup = await request.post(`/api/shop/orders/${encodeURIComponent(orderId)}/cancel`, {
+        headers: { 'X-Shop-Cart': cartId },
+      });
+      await expect(cleanup, 'Cancelling the unexpected order failed').toBeOK();
+    }
+  }
 });

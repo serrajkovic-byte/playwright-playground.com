@@ -11,7 +11,19 @@ export class LoginPage extends BasePage {
     await this.page.getByRole('button', { name: 'Sign in' }).click();
   }
 
+  async logout(): Promise<void> {
+    await this.signOutButton.click();
+  }
+
   welcomeMessage(firstName: string) {
     return this.page.getByText(`Hi, ${firstName}`);
+  }
+
+  get alert() {
+    return this.page.getByRole('alert');
+  }
+
+  get signOutButton() {
+    return this.page.getByRole('button', { name: 'Sign out' });
   }
 }

@@ -19,6 +19,7 @@ export type Cart = {
   id: string;
   items: CartItem[];
   itemCount: number;
+  promo?: string;
   subtotalCents: number;
   discountCents: number;
   deliveryCents: number;
@@ -53,6 +54,7 @@ export function isCart(value: unknown): value is Cart {
     Array.isArray(value.items) &&
     value.items.every(isCartItem) &&
     typeof value.itemCount === 'number' &&
+    (value.promo === undefined || typeof value.promo === 'string') &&
     typeof value.subtotalCents === 'number' &&
     typeof value.discountCents === 'number' &&
     typeof value.deliveryCents === 'number' &&

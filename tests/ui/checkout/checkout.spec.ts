@@ -1,8 +1,17 @@
-import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  type Response,
+} from '@playwright/test';
 import { createAddress, createCard, createUser, type Card } from '../../../src/data/factories';
 import { dollarsToCents } from '../../../src/utils/money';
 import { Severity } from 'allure-js-commons';
 import { setAllureLabels } from '../../../src/utils/allure-labels';
+import { ORDER_DELIVERY_PRICES_CENTS, TEST_CARDS } from '../../../src/utils/constants';
+import type { OrderDelivery } from '../../../src/api/schemas/order.schema';
 
 // Run guest checkout without the signed-in storage state from the browser project.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -51,6 +60,19 @@ async function payWith(page: Page, card: Card): Promise<void> {
 }
 async function readCartTotalCents(page: Page): Promise<number> {
   return dollarsToCents(await page.getByTestId('cart-total').innerText());
+}
+
+async function readSummaryAmountCents(locator: Locator): Promise<number> {
+  const amount = (await locator.innerText()).trim();
+  if (amount === 'Free') {
+    return 0;
+  }
+
+  return dollarsToCents(amount.replace(/^[−-]/, ''));
+}
+
+function formatUsd(cents: number): string {
+  return `$${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 }
 
 async function waitForOrderPostResponse(
@@ -177,6 +199,143 @@ test('T46: completes guest checkout with a valid card', async ({ page, request }
   }
 });
 
+test('CHK-03: shows required-field errors for incomplete guest details', async ({ page }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Checkout',
+    severity: Severity.NORMAL,
+  });
+
+  await openCheckout(page);
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+
+  for (const message of [
+    'Enter a valid email address.',
+    'Enter your full name.',
+    'Enter your street address.',
+    'Enter your city.',
+    'Enter your postcode.',
+  ]) {
+    await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+  }
+
+  await expect(page.getByRole('form', { name: 'Delivery details' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Payment' })).toHaveCount(0);
+});
+
+for (const cardCase of [
+  {
+    name: 'declined card',
+    number: TEST_CARDS.declined,
+    message: /card was declined/i,
+  },
+  {
+    name: 'insufficient funds',
+    number: TEST_CARDS.insufficientFunds,
+    message: /insufficient funds/i,
+  },
+  {
+    name: 'expired card',
+    number: TEST_CARDS.expired,
+    message: /expired/i,
+  },
+]) {
+  test(`CHK-04: rejects ${cardCase.name} without creating an order`, async ({ page, request }) => {
+    await setAllureLabels({
+      epic: 'Shop',
+      feature: 'Checkout',
+      severity: Severity.NORMAL,
+    });
+
+    let pendingOrderResponse: Promise<Response | undefined> | undefined;
+
+    try {
+      await openCheckout(page);
+      await page.getByRole('button', { name: 'Continue as guest' }).click();
+      await fillCheckoutDetails(page);
+      await page.getByRole('button', { name: 'Continue to payment' }).click();
+
+      pendingOrderResponse = waitForOrderPostResponse(page);
+      await payWith(page, createCard({ number: cardCase.number }));
+
+      const orderResponse = await pendingOrderResponse;
+      expect(orderResponse?.status(), 'Rejected payment should return HTTP 402').toBe(402);
+      await expect(page.getByRole('alert').filter({ hasText: cardCase.message })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Thank you for your order!' }),
+      ).not.toBeVisible();
+    } finally {
+      if (pendingOrderResponse) {
+        await cancelUnexpectedOrder(request, await pendingOrderResponse);
+      }
+    }
+  });
+}
+
+test('CHK-06: keeps checkout summary and payment amount in sync with delivery', async ({
+  page,
+}) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Checkout',
+    severity: Severity.NORMAL,
+  });
+
+  await addProductAndOpenCart(page);
+  await page.getByRole('textbox', { name: /promo|coupon/i }).fill('SAVE10');
+  await page.getByRole('button', { name: /apply/i }).click();
+  await expect(page.getByTestId('applied-promo')).toContainText('SAVE10');
+  await page.getByRole('link', { name: 'Proceed to checkout' }).click();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await fillCheckoutDetails(page);
+
+  const summary = page.getByRole('complementary', { name: 'Order summary' });
+  const subtotal = summary.getByTestId('order-subtotal');
+  const discount = summary.getByTestId('order-discount');
+  const delivery = summary.getByTestId('order-delivery');
+  const total = summary.getByTestId('order-total');
+  const methods: { value: OrderDelivery; label: string }[] = [
+    { value: 'standard', label: 'Standard delivery (3–5 days)' },
+    { value: 'express', label: 'Express delivery (next day)' },
+    { value: 'pickup', label: 'Pick up in store' },
+  ];
+
+  for (let index = 0; index < methods.length; index += 1) {
+    const method = methods[index];
+    const expectedDelivery = ORDER_DELIVERY_PRICES_CENTS[method.value];
+
+    await page.getByRole('radio', { name: method.label }).check();
+    await expect(delivery).toHaveText(
+      expectedDelivery === 0 ? 'Free' : formatUsd(expectedDelivery),
+    );
+
+    const subtotalCents = await readSummaryAmountCents(subtotal);
+    const discountCents = await readSummaryAmountCents(discount);
+    const deliveryCents = await readSummaryAmountCents(delivery);
+    const expectedTotal = subtotalCents - discountCents + deliveryCents;
+    expect(deliveryCents).toBe(expectedDelivery);
+    await expect(total).toHaveText(formatUsd(expectedTotal));
+    expect(await readSummaryAmountCents(total)).toBe(expectedTotal);
+
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+
+    const iframe = page.locator('iframe[title="Secure payment"]');
+    const iframeSrc = await iframe.getAttribute('src');
+    if (!iframeSrc) {
+      throw new Error('The secure payment iframe did not provide a source URL.');
+    }
+
+    const paymentAmount = new URL(iframeSrc, page.url()).searchParams.get('amount');
+    expect(paymentAmount).toBe((expectedTotal / 100).toFixed(2));
+
+    if (index < methods.length - 1) {
+      await page.getByRole('button', { name: 'Change' }).click();
+      await expect(page.getByRole('form', { name: 'Delivery details' })).toBeVisible();
+    }
+  }
+});
+
 test('PROMO-01: applies SAVE10 and updates the cart total by 10%', async ({ page }) => {
   await setAllureLabels({
     epic: 'Shop',
@@ -206,13 +365,9 @@ test('PROMO-02: rejects an empty promo code', async ({ page }) => {
 
   await page.getByRole('textbox', { name: /promo|coupon/i }).fill('');
   const applyButton = page.getByRole('button', { name: /apply/i });
-
-  if (await applyButton.isDisabled()) {
-    await expect(applyButton).toBeDisabled();
-  } else {
-    await applyButton.click();
-    await expect(page.getByRole('alert')).toBeVisible();
-  }
+  await expect(applyButton).toBeEnabled();
+  await applyButton.click();
+  await expect(page.getByRole('alert')).toHaveText('This promo code does not exist.');
 
   expect(await readCartTotalCents(page)).toBe(originalTotal);
 });

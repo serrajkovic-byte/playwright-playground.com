@@ -65,21 +65,39 @@ test.describe('product pagination UI', () => {
     expect(await getVisibleProducts(page)).toHaveLength(DEFAULT_PAGE_SIZE);
   });
 
-  test('the last page contains the remaining products and disables Next', async ({ page }) => {
+  test('the last page contains the remaining products and disables Next', async ({
+    page,
+    request,
+  }) => {
+    const response = await request.get('/api/shop/products');
+    await expect(response, 'Loading the product list failed').toBeOK();
+    const { total, totalPages } = (await response.json()) as {
+      total: number;
+      totalPages: number;
+    };
     const shop = new ShopPage(page);
     await shop.open();
 
-    await goToNextPage(page, shop, 2);
-    await goToNextPage(page, shop, 3);
+    for (let pageNumber = 2; pageNumber <= totalPages; pageNumber++) {
+      await goToNextPage(page, shop, pageNumber);
+    }
 
     await expect(shop.pagination.next).toBeDisabled();
     await expect(shop.pagination.previous).toBeEnabled();
-    expect(await getVisibleProducts(page)).toHaveLength(5);
+    expect(await getVisibleProducts(page)).toHaveLength(
+      total - (totalPages - 1) * DEFAULT_PAGE_SIZE,
+    );
   });
 
-  test('an out-of-range page shows an empty state and offers a way back', async ({ page }) => {
+  test('an out-of-range page shows an empty state and offers a way back', async ({
+    page,
+    request,
+  }) => {
+    const response = await request.get('/api/shop/products');
+    await expect(response, 'Loading the product list failed').toBeOK();
+    const { totalPages } = (await response.json()) as { totalPages: number };
     const shop = new ShopPage(page);
-    await page.goto('/shop?page=4');
+    await page.goto(`/shop?page=${totalPages + 1}`);
 
     await expect(page.getByText('There are no products on this page.')).toBeVisible();
     await page.getByRole('button', { name: 'Go to the first page' }).click();

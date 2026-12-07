@@ -92,12 +92,15 @@ test.describe('product sorting API', () => {
   for (const sort of SORT_ORDERS) {
     test(`sort=${sort} returns products in the expected order`, async ({ request }) => {
       const products = await getAllProducts(request, sort);
+      const defaultProducts = await getAllProducts(request);
+      const slugs = products.map((product) => product.slug);
+      const expectedSlugs = defaultProducts.map((product) => product.slug);
+
+      expect(new Set(slugs).size).toBe(slugs.length);
+      expect([...slugs].sort()).toEqual([...expectedSlugs].sort());
 
       if (sort === 'featured') {
-        const defaultOrder = await getAllProducts(request);
-        expect(products.map((product) => product.slug)).toEqual(
-          defaultOrder.map((product) => product.slug),
-        );
+        expect(slugs).toEqual(expectedSlugs);
       } else if (sort === 'price-asc') {
         const prices = products.map((product) => product.priceCents);
         expect(prices).toEqual([...prices].sort((a, b) => a - b));

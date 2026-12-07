@@ -16,6 +16,30 @@ Copy-Item .env.example .env
 
 `SHOP_API_URL` and `PRACTICE_API_URL` are reserved placeholders and are not currently read by the code. Never put real credentials or tokens in `.env.example`; local `.env` and Playwright auth state are ignored by Git.
 
+### After pulling dependency updates
+
+After pulling changes to `package-lock.json`, run `npm ci` to reinstall the
+locked dependencies. This replaces the local `node_modules` directory. CI also
+uses `npm ci`.
+
+The lockfile updates ESLint's indirect `cross-spawn` dependency from 7.0.6 to
+7.1.2. The earlier version is affected by
+[command injection](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) and
+[argument injection](https://github.com/advisories/GHSA-m6qr-m48x-3xhh)
+vulnerabilities on Windows when untrusted arguments are passed through
+`cmd.exe`. Exploitability in this project has not been established.
+
+After pulling this update, verify your installation with:
+
+```powershell
+npm ci
+npm ls cross-spawn
+npm audit
+```
+
+`npm ls` should show version 7.1.0 or later. Team members do not need to run
+`npm update cross-spawn` themselves.
+
 ## Project layout
 
 ```text
@@ -41,7 +65,7 @@ See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and we
 
 ## Playwright configuration
 
-`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, and `mobile` projects, plus a `setup` project for browser authentication. It uses `BASE_URL` as the base URL, retries twice on CI and not locally, captures traces on first retry, and configures list/HTML reporters locally plus JUnit on CI.
+`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, `mobile` (Pixel 7), and `mobile-iphone` (iPhone 14) projects, plus a `setup` project for browser authentication. The iPhone project runs smoke tests only. It uses `BASE_URL` as the base URL, retries twice on CI and not locally, captures traces on first retry, and configures list/HTML reporters locally plus JUnit on CI.
 
 ## Commands
 
@@ -83,7 +107,8 @@ formatting, and TypeScript checks. Pinning the runner makes the environment
 more consistent but does not prevent package-server outages.
 
 The workflow installs Playwright browsers and system dependencies, runs the
-full test suite excluding `@smoke` tests, then runs the smoke tests on Chromium.
+full test suite excluding `@smoke` tests, then runs the catalog and guest checkout
+smoke tests on Chromium, Firefox, WebKit, Pixel 7, and iPhone 14 emulation.
 The Playwright HTML report is uploaded as a workflow artifact and retained for
 30 days.
 
@@ -97,8 +122,22 @@ from the pull request's workflow run, extract it into the test's
 Run the smoke tests locally with:
 
 ```powershell
-npx playwright test --project=chromium --grep "@smoke"
+npx playwright test --project=chromium --project=firefox --project=webkit --project=mobile --project=mobile-iphone --grep "@smoke"
 ```
+
+## Accessibility tests
+
+Run the NF-01 axe scans on Chromium with:
+
+```powershell
+npx playwright test accessibility.spec.ts --project=chromium
+```
+
+The tests scan the catalog, a product, a populated cart, and the guest checkout
+details form. They fail on serious or critical violations and attach all axe
+violations and incomplete results as JSON to each test in Allure. Incomplete
+results need manual review. Automated scans do not replace manual accessibility
+testing.
 
 ## Regression tests
 
@@ -120,8 +159,10 @@ After a Playwright CI push run on `main`, the Publish Allure Report workflow
 publishes available results for successful, failed, and timed-out runs. Failed
 or incomplete suites are identified in the report title. If CI produces no
 results, publication fails and the previous report remains available. Cancelled
-and skipped runs are not published. Pull requests receive a link to the latest
-**main** report, not a report for the pull request itself.
+and skipped runs are not published. Pull requests from branches in this
+repository receive a link to the latest **main** report, not a report for the
+pull request itself. Pull requests from forks normally have a read-only token,
+so the workflow cannot post the link for them.
 
 Allure trends are retained in the `allure-history` branch (up to 20 runs);
 historical report snapshots are not retained. Publications are serialized and

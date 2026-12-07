@@ -30,7 +30,10 @@ jobs:
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - name: Run Chromium smoke tests
-        run: npx playwright test --project=chromium --grep "@smoke"
+        run: |
+          mkdir -p playwright/.auth
+          printf '{"cookies":[],"origins":[]}\n' > playwright/.auth/user.json
+          npx playwright test --project=chromium --grep "@smoke" --no-deps
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

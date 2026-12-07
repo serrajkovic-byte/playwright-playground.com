@@ -1,9 +1,5 @@
 import type { Page } from '@playwright/test';
-import type {
-  InboxMessage,
-  ShopInboxResponse,
-  ShopOrder,
-} from '../../src/api/schemas/order.schema';
+import type { ShopOrder } from '../../src/api/schemas/order.schema';
 import { createAddress, createCard } from '../../src/data/factories';
 import { expect, test } from '../../src/fixtures/test';
 import { CheckoutPage } from '../../src/ui/pages/checkout.page';
@@ -88,9 +84,12 @@ test('CHK-02/E2E-01: completes signed-in promo checkout and receives order email
     await checkout.payWith(createCard({ cardholderName: fullName }));
 
     const orderResponse = await orderResponsePromise;
-    expect(orderResponse.status(), 'Creating the signed-in order failed').toBe(201);
     const order = (await orderResponse.json()) as ShopOrder;
-    orderId = order.id;
+    if (typeof order.id === 'string' && order.id.length > 0) {
+      orderId = order.id;
+    }
+    expect(orderResponse.status(), 'Creating the signed-in order failed').toBe(201);
+    expect(orderId, 'The signed-in order response did not include an order ID').toBeDefined();
     expect(order.email).toBe(shopper.user.email);
     expect(order.totalCents).toBe(expectedTotal);
 
@@ -103,23 +102,15 @@ test('CHK-02/E2E-01: completes signed-in promo checkout and receives order email
       .filter({ hasText: order.id });
     await expect(orderItem).toBeVisible();
 
-    let confirmation: InboxMessage | undefined;
-    await expect
-      .poll(
-        async () => {
-          const response = await inboxApi.list(shopper.user.email);
-          await expect(response, 'Reading the order confirmation inbox failed').toBeOK();
-          const body = (await response.json()) as ShopInboxResponse;
-          confirmation = body.messages.find(
-            (message) => message.totalCents === order.totalCents && /order/i.test(message.subject),
-          );
-          return confirmation !== undefined;
-        },
-        { timeout: 30_000 },
-      )
-      .toBe(true);
-    expect(confirmation?.totalCents).toBe(order.totalCents);
-    expect(confirmation?.subject).toMatch(/order/i);
+    await inboxApi.expectMessage(
+      shopper.user.email,
+      {
+        id: order.id,
+        subject: `Your order ${order.id} is confirmed`,
+        totalCents: order.totalCents,
+      },
+      30_000,
+    );
   } finally {
     if (orderId) {
       const current = await ordersApi.get(orderId, headers);

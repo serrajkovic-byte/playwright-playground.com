@@ -72,9 +72,12 @@ test('E2E-02: registers, places an order, and cancels it from My Orders', async 
     await checkout.payWith(createCard({ cardholderName: fullName }));
 
     const orderResponse = await orderResponsePromise;
-    expect(orderResponse.status(), 'Creating the registered user order failed').toBe(201);
     const order = (await orderResponse.json()) as ShopOrder;
-    orderId = order.id;
+    if (typeof order.id === 'string' && order.id.length > 0) {
+      orderId = order.id;
+    }
+    expect(orderResponse.status(), 'Creating the registered user order failed').toBe(201);
+    expect(orderId, 'The registered user order response did not include an order ID').toBeDefined();
     expect(order.email).toBe(user.email);
     expect(order.status).toBe('Processing');
 
@@ -85,7 +88,25 @@ test('E2E-02: registers, places an order, and cancels it from My Orders', async 
       .filter({ hasText: order.id });
     await expect(orderItem).toBeVisible();
     await expect(orderItem.getByText('Processing', { exact: true })).toBeVisible();
+
+    const cancellationResponsePromise = page.waitForResponse(
+      (response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === `/api/shop/orders/${encodeURIComponent(order.id)}/cancel` &&
+          response.request().method() === 'POST'
+        );
+      },
+      { timeout: 15_000 },
+    );
     await orderItem.getByRole('button', { name: /cancel/i }).click();
+    const cancellationResponse = await cancellationResponsePromise;
+    expect(cancellationResponse.ok(), 'Cancelling the order failed').toBe(true);
+    expect(await cancellationResponse.json()).toMatchObject({
+      id: order.id,
+      cancelled: true,
+      status: 'Cancelled',
+    });
     await expect(orderItem.getByText('Cancelled', { exact: true })).toBeVisible();
 
     await page.reload();
@@ -102,6 +123,11 @@ test('E2E-02: registers, places an order, and cancels it from My Orders', async 
       if (currentOrder.status === 'Processing') {
         const cleanup = await ordersApi.cancel(orderId, cleanupHeaders);
         await expect(cleanup, 'Cancelling the E2E-02 test order failed').toBeOK();
+        expect(await cleanup.json()).toMatchObject({
+          id: orderId,
+          cancelled: true,
+          status: 'Cancelled',
+        });
       }
     }
   }

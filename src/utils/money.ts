@@ -20,3 +20,10 @@ export function dollarsToCents(amount: string): number {
 
   return Number(cents);
 }
+
+const usdFormatter = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+/** Formats an amount in cents the way the shop shows it, for example 149900 -> "$1,499.00". */
+export function formatUsd(cents: number): string {
+  return usdFormatter.format(cents / 100);
+}

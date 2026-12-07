@@ -37,8 +37,8 @@ export default defineConfig({
     /* Application origin; UI tests can navigate to /shop. */
     baseURL: process.env.BASE_URL || 'https://playwright-playground.com/',
 
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    trace: 'on-first-retry',
+    /* Retain CI traces for failed tests even when retries are disabled. */
+    trace: process.env.CI ? 'retain-on-failure' : 'on-first-retry',
     screenshot: 'only-on-failure',
   },
 

@@ -25,15 +25,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test .github/scripts/allure-publication.test.mjs
+      - run: node --test .github/scripts/check-playground-availability.test.mjs
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
+      - name: Check playground availability
+        run: node .github/scripts/check-playground-availability.mjs
       - run: npx playwright install --with-deps chromium
       - name: Run Chromium smoke tests
         run: |
           mkdir -p playwright/.auth
           printf '{"cookies":[],"origins":[]}\n' > playwright/.auth/user.json
-          npx playwright test --project=chromium --grep "@smoke" --no-deps
+          npx playwright test --project=chromium --grep "@smoke" --no-deps --retries=0
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

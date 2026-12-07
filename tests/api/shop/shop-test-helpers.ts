@@ -16,6 +16,16 @@ export type ExpectedFailure = {
   error?: string;
 };
 
+export function expectTerminalOrderStatus(status: ShopOrder['status'], context: string): void {
+  const terminalStatuses = ['Cancelled', 'Shipped'];
+  expect(
+    terminalStatuses,
+    `${context}: expected a terminal order status (${terminalStatuses.join(
+      ' or ',
+    )}), received "${status}"`,
+  ).toContain(status);
+}
+
 export function headersFor(shopper: Pick<Shopper, 'token' | 'cartId'>): ShopApiHeaders {
   return {
     Authorization: `Bearer ${shopper.token}`,

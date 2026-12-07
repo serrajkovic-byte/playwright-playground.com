@@ -112,10 +112,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         if: ${{ steps.publication.outputs.publish == 'true' }}
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: allure-report
       - uses: actions/deploy-pages@v4
         if: ${{ steps.publication.outputs.publish == 'true' }}
         id: deploy
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       - name: Save Allure history
         if: ${{ steps.publication.outputs.publish == 'true' }}
         run: node .github/scripts/allure-publication.mjs finish

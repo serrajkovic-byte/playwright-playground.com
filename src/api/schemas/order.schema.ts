@@ -37,6 +37,7 @@ export type ShopOrdersResponse = {
 export type InboxMessage = {
   id: string;
   subject: string;
+  items?: string[];
   totalCents?: number;
   receivedAt?: string;
 };

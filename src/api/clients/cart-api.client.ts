@@ -17,6 +17,8 @@ export type AddItemRequest = {
   option?: string;
 };
 
+const PROMO_ROUTE = '/api/shop/cart/promo';
+
 /**
  * Client for the cart endpoints. One instance is one cart: the cart id is a
  * UUID that the client chooses and sends in the X-Shop-Cart header, so a new
@@ -34,6 +36,16 @@ export class CartApiClient extends BaseApiClient {
   getCart(delivery?: DeliveryMethod): Promise<APIResponse> {
     const query = delivery ? `?delivery=${delivery}` : '';
     return this.getResource(`/api/shop/cart${query}`, { headers: this.cartHeaders() });
+  }
+
+  /** POST /api/shop/cart/promo */
+  applyPromo(code: string): Promise<APIResponse> {
+    return this.post(PROMO_ROUTE, { headers: this.cartHeaders(), data: { code } });
+  }
+
+  /** DELETE /api/shop/cart/promo */
+  removePromo(): Promise<APIResponse> {
+    return this.delete(PROMO_ROUTE, { headers: this.cartHeaders() });
   }
 
   /** POST /api/shop/cart/items */

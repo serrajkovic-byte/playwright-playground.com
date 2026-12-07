@@ -1,5 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
 import { createAddress, createCard, createUser, type Card } from '../../../src/data/factories';
+import { dollarsToCents } from '../../../src/utils/money';
+import { Severity } from 'allure-js-commons';
+import { setAllureLabels } from '../../../src/utils/allure-labels';
 
 // Run guest checkout without the signed-in storage state from the browser project.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -46,6 +49,54 @@ async function payWith(page: Page, card: Card): Promise<void> {
   await payment.locator('#name').fill(card.cardholderName);
   await payment.locator('#submit').click();
 }
+async function readCartTotalCents(page: Page): Promise<number> {
+  return dollarsToCents(await page.getByTestId('cart-total').innerText());
+}
+
+async function waitForOrderPostResponse(
+  page: Page,
+  timeout = 10_000,
+): Promise<Response | undefined> {
+  try {
+    return await page.waitForResponse(
+      (response) => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/shop/orders' && response.request().method() === 'POST';
+      },
+      { timeout },
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+async function cancelUnexpectedOrder(
+  request: APIRequestContext,
+  response: Response | undefined,
+): Promise<void> {
+  if (!response?.ok()) {
+    return;
+  }
+
+  const body: unknown = await response.json();
+  if (typeof body !== 'object' || body === null || !('id' in body) || typeof body.id !== 'string') {
+    throw new Error('The created order did not return a valid order ID.');
+  }
+
+  const headers = await response.request().allHeaders();
+  const cartId = headers['x-shop-cart'];
+  if (!cartId) {
+    throw new Error('Could not find the cart ID needed to cancel the order.');
+  }
+
+  const cleanup = await request.post(`/api/shop/orders/${encodeURIComponent(body.id)}/cancel`, {
+    headers: { 'X-Shop-Cart': cartId },
+  });
+  await expect(cleanup, 'Cancelling the unexpected order failed').toBeOK();
+}
 
 test('T44: applies the valid SAVE10 promo code', async ({ page }) => {
   await addProductAndOpenCart(page);
@@ -53,8 +104,7 @@ test('T44: applies the valid SAVE10 promo code', async ({ page }) => {
   await page.getByRole('textbox', { name: /promo|coupon/i }).fill('SAVE10');
   await page.getByRole('button', { name: /apply/i }).click();
 
-  await expect(page.getByText('SAVE10').first()).toBeVisible();
-  await expect(page.getByText(/10% off|discount/i).first()).toBeVisible();
+  await expect(page.getByTestId('applied-promo')).toContainText('SAVE10');
 });
 
 test('T44: rejects an invalid promo code', async ({ page }) => {
@@ -123,6 +173,226 @@ test('T46: completes guest checkout with a valid card', async ({ page, request }
         headers: { 'X-Shop-Cart': cartId },
       });
       await expect(cleanup, 'Cancelling the guest order failed').toBeOK();
+    }
+  }
+});
+
+test('PROMO-01: applies SAVE10 and updates the cart total by 10%', async ({ page }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Promo',
+    severity: Severity.CRITICAL,
+  });
+  await addProductAndOpenCart(page);
+  const originalTotal = await readCartTotalCents(page);
+
+  await page.getByRole('textbox', { name: /promo|coupon/i }).fill('SAVE10');
+  await page.getByRole('button', { name: /apply/i }).click();
+
+  await expect(page.getByText('SAVE10').first()).toBeVisible();
+
+  const expectedDiscount = Math.round((originalTotal * 10) / 100);
+  await expect.poll(() => readCartTotalCents(page)).toBe(originalTotal - expectedDiscount);
+});
+
+test('PROMO-02: rejects an empty promo code', async ({ page }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Promo',
+    severity: Severity.NORMAL,
+  });
+  await addProductAndOpenCart(page);
+  const originalTotal = await readCartTotalCents(page);
+
+  await page.getByRole('textbox', { name: /promo|coupon/i }).fill('');
+  const applyButton = page.getByRole('button', { name: /apply/i });
+
+  if (await applyButton.isDisabled()) {
+    await expect(applyButton).toBeDisabled();
+  } else {
+    await applyButton.click();
+    await expect(page.getByRole('alert')).toBeVisible();
+  }
+
+  expect(await readCartTotalCents(page)).toBe(originalTotal);
+});
+
+test('PROMO-02: rejects WELCOME20 below its $200 minimum', async ({ page }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Promo',
+    severity: Severity.NORMAL,
+  });
+  await addProductAndOpenCart(page);
+  const originalTotal = await readCartTotalCents(page);
+
+  expect(originalTotal).toBeLessThan(20_000);
+
+  await page.getByRole('textbox', { name: /promo|coupon/i }).fill('WELCOME20');
+  await page.getByRole('button', { name: /apply/i }).click();
+
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(await readCartTotalCents(page)).toBe(originalTotal);
+});
+
+test('PROMO-03: removing SAVE10 restores the original cart total', async ({ page }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Promo',
+    severity: Severity.NORMAL,
+  });
+  await addProductAndOpenCart(page);
+  const originalTotal = await readCartTotalCents(page);
+
+  await page.getByRole('textbox', { name: /promo|coupon/i }).fill('SAVE10');
+  await page.getByRole('button', { name: /apply/i }).click();
+  await expect(page.getByText('SAVE10').first()).toBeVisible();
+
+  await page.getByRole('button', { name: 'Remove code', exact: true }).click();
+
+  await expect.poll(() => readCartTotalCents(page)).toBe(originalTotal);
+});
+
+test('CHK-05: approves 3-D Secure and completes guest checkout', async ({ page, request }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Checkout',
+    severity: Severity.CRITICAL,
+  });
+  let orderId: string | undefined;
+  let cartId: string | undefined;
+
+  try {
+    await openCheckout(page);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await fillCheckoutDetails(page);
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+    await payWith(page, createCard({ number: '4000000000003220' }));
+
+    const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
+    await expect(challenge).toBeVisible({ timeout: 15_000 });
+
+    const bank = challenge.getByTitle('Bank verification').contentFrame();
+    await expect(bank.getByRole('button', { name: 'Approve' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    const orderResponsePromise = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/shop/orders' && response.request().method() === 'POST';
+    });
+
+    await bank.getByRole('button', { name: 'Approve' }).click();
+
+    const orderResponse = await orderResponsePromise;
+    expect(orderResponse.status(), 'Creating the guest order failed').toBe(201);
+
+    const body: unknown = await orderResponse.json();
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('id' in body) ||
+      typeof body.id !== 'string'
+    ) {
+      throw new Error('Guest checkout did not return a valid order ID.');
+    }
+
+    const orderHeaders = await orderResponse.request().allHeaders();
+    const requestCartId = orderHeaders['x-shop-cart'];
+    if (!requestCartId) {
+      throw new Error('Could not find the guest cart ID needed to cancel the order.');
+    }
+
+    orderId = body.id;
+    cartId = requestCartId;
+
+    await expect(page.getByRole('heading', { name: 'Thank you for your order!' })).toBeVisible();
+  } finally {
+    if (orderId && cartId) {
+      const cleanup = await request.post(`/api/shop/orders/${encodeURIComponent(orderId)}/cancel`, {
+        headers: { 'X-Shop-Cart': cartId },
+      });
+      await expect(cleanup, 'Cancelling the guest order failed').toBeOK();
+    }
+  }
+});
+
+test('CHK-05: cancels 3-D Secure without completing checkout', async ({ page, request }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Checkout',
+    severity: Severity.CRITICAL,
+  });
+
+  let pendingOrderResponse: Promise<Response | undefined> | undefined;
+
+  try {
+    await openCheckout(page);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await fillCheckoutDetails(page);
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+    await payWith(page, createCard({ number: '4000000000003220' }));
+
+    const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
+    await expect(challenge).toBeVisible({ timeout: 15_000 });
+
+    const orderResponsePromise = waitForOrderPostResponse(page);
+    pendingOrderResponse = orderResponsePromise;
+    await challenge.press('Escape');
+
+    await expect(
+      page.getByText('The payment was not confirmed. Please try again.', { exact: true }),
+    ).toBeVisible();
+    await expect(challenge).not.toBeVisible();
+
+    const orderResponse = await orderResponsePromise;
+    expect(orderResponse?.ok() ?? false).toBe(false);
+    await expect(
+      page.getByRole('heading', { name: 'Thank you for your order!' }),
+    ).not.toBeVisible();
+  } finally {
+    if (pendingOrderResponse) {
+      await cancelUnexpectedOrder(request, await pendingOrderResponse);
+    }
+  }
+});
+
+test('CHK-05: rejects 3-D Secure without completing checkout', async ({ page, request }) => {
+  await setAllureLabels({
+    epic: 'Shop',
+    feature: 'Checkout',
+    severity: Severity.CRITICAL,
+  });
+
+  let pendingOrderResponse: Promise<Response | undefined> | undefined;
+
+  try {
+    await openCheckout(page);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await fillCheckoutDetails(page);
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+    await payWith(page, createCard({ number: '4000000000003220' }));
+
+    const challenge = page.getByRole('dialog', { name: 'Confirm your payment' });
+    await expect(challenge).toBeVisible({ timeout: 15_000 });
+
+    const bank = challenge.getByTitle('Bank verification').contentFrame();
+    const rejectButton = bank.getByRole('button', { name: 'Reject' });
+    await expect(rejectButton).toBeVisible({ timeout: 15_000 });
+
+    const orderResponsePromise = waitForOrderPostResponse(page);
+    pendingOrderResponse = orderResponsePromise;
+    await rejectButton.click();
+
+    await expect(page.getByText('Your bank rejected the payment.', { exact: true })).toBeVisible();
+    const orderResponse = await orderResponsePromise;
+    expect(orderResponse?.ok() ?? false).toBe(false);
+    await expect(
+      page.getByRole('heading', { name: 'Thank you for your order!' }),
+    ).not.toBeVisible();
+  } finally {
+    if (pendingOrderResponse) {
+      await cancelUnexpectedOrder(request, await pendingOrderResponse);
     }
   }
 });

@@ -10,6 +10,10 @@ name: Visual baseline
       - '.github/workflows/visual-baseline.yml'
   workflow_dispatch: {}
 
+concurrency:
+  group: playground-site-tests
+  queue: max
+
 permissions:
   contents: read
 

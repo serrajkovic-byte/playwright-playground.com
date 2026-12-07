@@ -5,8 +5,11 @@ on:
     branches:
       - main
       - master
-      - 'PW_playground_*'
   pull_request:
+
+concurrency:
+  group: playground-site-tests
+  queue: max
 
 jobs:
   test:
@@ -25,13 +28,9 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
-      - run: npx playwright install --with-deps
-      - name: Run full suite excluding smoke tests
-        id: suite
-        run: npx playwright test --grep-invert "@smoke"
-      - name: Run smoke tests across desktop and mobile
-        if: ${{ !cancelled() && (success() || steps.suite.outcome == 'failure') }}
-        run: npx playwright test --project=chromium --project=firefox --project=webkit --project=mobile --project=mobile-iphone --grep "@smoke"
+      - run: npx playwright install --with-deps chromium
+      - name: Run Chromium smoke tests
+        run: npx playwright test --project=chromium --grep "@smoke"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

@@ -7,6 +7,10 @@ on:
   schedule:
     - cron: '0 2 * * *'
 
+concurrency:
+  group: playground-site-tests
+  queue: max
+
 permissions:
   contents: read
 
@@ -16,6 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         shard: [1, 2, 3, 4]
     env:

@@ -100,6 +100,20 @@ Run the smoke tests locally with:
 npx playwright test --project=chromium --grep "@smoke"
 ```
 
+## Accessibility tests
+
+Run the NF-01 axe scans on Chromium with:
+
+```powershell
+npx playwright test accessibility.spec.ts --project=chromium
+```
+
+The tests scan the catalog, a product, a populated cart, and the guest checkout
+details form. They fail on serious or critical violations and attach all axe
+violations and incomplete results as JSON to each test in Allure. Incomplete
+results need manual review. Automated scans do not replace manual accessibility
+testing.
+
 ## Regression tests
 
 The regression workflow runs the full configured Playwright suite in four

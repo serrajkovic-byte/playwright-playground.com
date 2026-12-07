@@ -65,7 +65,7 @@ See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and we
 
 ## Playwright configuration
 
-`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, `mobile` (Pixel 7), and `mobile-iphone` (iPhone 14) projects, plus a `setup` project for browser authentication. The iPhone project runs smoke tests only. It uses `BASE_URL` as the base URL, defaults to two retries on CI and none locally, retains traces for CI failures, and configures list/HTML reporters locally plus JUnit on CI. The site-testing workflows override CI retries to zero.
+`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, `mobile` (Pixel 7), and `mobile-iphone` (iPhone 14) projects, plus a `setup` project for browser authentication. The iPhone project runs smoke tests only. It uses `BASE_URL` as the base URL, defaults to one worker and zero retries, retains traces for failed tests, and configures list/HTML reporters locally plus JUnit on CI.
 
 ## Commands
 
@@ -82,6 +82,23 @@ See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and we
 | `npm run format:check`                                                        | Check formatting with Prettier       |
 | `npm run format`                                                              | Format supported files with Prettier |
 | `npm run typecheck`                                                           | Check TypeScript types               |
+
+While developing, run only the relevant test file and project, for example:
+
+```powershell
+npx playwright test login.spec.ts --project=api
+```
+
+Add `--ui` or `--debug` to inspect a test. The default is one worker and no
+retries; use `--workers=2` only when needed. A single-file browser run still
+executes its authentication setup unless the test is run without dependencies.
+After a failure, open its trace from the HTML report with `npm run test:report`,
+or run `npx playwright show-trace "C:\path\to\trace.zip"` with the actual
+trace path.
+
+If a page cannot load or a trace shows HTTP 429, stop rerunning tests and wait
+for the site's limit to reset. A 429 confirms rate limiting for that request,
+but does not by itself prove every failure has the same cause.
 
 The UI practice test creates a simulated order. Set `RUN_MUTATING_TESTS=true` to enable it; otherwise it is skipped. In PowerShell:
 
@@ -164,6 +181,10 @@ each live test job makes one products API availability request; a response other
 than HTTP 200, including HTTP 429, fails the job explicitly. A successful check
 does not guarantee later requests will succeed. Other repositories and users can
 still access the shared site, so rate limits remain possible.
+
+Login tests reuse a generated account within each Playwright worker. Tests that
+exercise registration, account isolation, carts, or orders continue to create
+their own data. A new worker or shard creates a separate login account.
 
 ## Allure reports
 

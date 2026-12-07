@@ -19,10 +19,9 @@ export default defineConfig({
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
-  /* Retry only in CI */
-  retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
+  /* Limit requests to the shared site by default. */
+  retries: 0,
+  workers: 1,
   /* Keep Playwright reports and collect Allure results for local and CI runs. */
   reporter: process.env.CI
     ? [
@@ -37,8 +36,8 @@ export default defineConfig({
     /* Application origin; UI tests can navigate to /shop. */
     baseURL: process.env.BASE_URL || 'https://playwright-playground.com/',
 
-    /* Retain CI traces for failed tests even when retries are disabled. */
-    trace: process.env.CI ? 'retain-on-failure' : 'on-first-retry',
+    /* Retain traces for failed tests even when retries are disabled. */
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
 

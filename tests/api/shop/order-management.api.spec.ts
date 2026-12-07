@@ -1,7 +1,7 @@
 import type { ShopOrder } from '../../../src/api/schemas/order.schema';
 import { createOrderPayload, createUser } from '../../../src/data/factories';
 import { expect, test } from '../../../src/fixtures/test';
-import { addCompactTv, headersFor } from './shop-test-helpers';
+import { addCompactTv, expectTerminalOrderStatus, headersFor } from './shop-test-helpers';
 import { Severity } from 'allure-js-commons';
 import { setAllureLabels } from '../../../src/utils/allure-labels';
 
@@ -303,7 +303,7 @@ test("ORD-14: prevents User B from cancelling User A's order", async ({
         const cleanup = await ordersApi.cancel(orderId, headers);
         await expect(cleanup, 'Cancelling the ORD-14 test order failed').toBeOK();
       } else {
-        expect(['Cancelled', 'Shipped']).toContain(currentOrder.status);
+        expectTerminalOrderStatus(currentOrder.status, 'ORD-14 cleanup');
       }
     }
   }

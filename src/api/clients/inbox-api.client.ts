@@ -13,7 +13,7 @@ export class InboxApiClient extends BaseApiClient {
 
   async expectMessage(
     email: string,
-    expected: Record<string, unknown> & Pick<InboxMessage, 'id'>,
+    expected: Record<string, unknown> & Pick<InboxMessage, 'id' | 'subject'>,
     timeout = 5_000,
   ): Promise<void> {
     await expect
@@ -22,10 +22,12 @@ export class InboxApiClient extends BaseApiClient {
           const response = await this.list(email);
           expect(response.status()).toBe(200);
           const body = (await response.json()) as ShopInboxResponse;
-          return body.messages;
+          return body.messages.find(
+            (message) => message.id === expected.id && message.subject === expected.subject,
+          );
         },
         { timeout },
       )
-      .toContainEqual(expect.objectContaining(expected));
+      .toMatchObject(expected);
   }
 }

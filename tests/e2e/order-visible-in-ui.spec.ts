@@ -3,7 +3,7 @@ import { expect, test } from '../../src/fixtures/test';
 import { createOrderPayload } from '../../src/data/factories';
 import type { ShopOrder } from '../../src/api/schemas/order.schema';
 import { setAllureLabels } from '../../src/utils/allure-labels';
-import { addCompactTv, headersFor } from '../api/shop/shop-test-helpers';
+import { addCompactTv, expectTerminalOrderStatus, headersFor } from '../api/shop/shop-test-helpers';
 
 test('E2E-03: shows the API-created order correctly in the UI', async ({
   page,
@@ -32,16 +32,20 @@ test('E2E-03: shows the API-created order correctly in the UI', async ({
 
     await page.goto('/shop/orders');
     await expect(page.getByRole('heading', { name: /orders/i })).toBeVisible();
-    await expect(page.getByText(order.id, { exact: true })).toBeVisible();
-    await expect(page.getByText('Compact HD TV')).toBeVisible();
+    const orderItem = page
+      .getByRole('list', { name: 'Orders' })
+      .getByRole('listitem')
+      .filter({ has: page.getByText(order.id, { exact: true }) });
+    await expect(orderItem).toBeVisible();
+    await expect(orderItem.getByText('Compact HD TV')).toBeVisible();
     await expect(
-      page.getByText(
+      orderItem.getByText(
         new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
           order.totalCents / 100,
         ),
       ),
     ).toBeVisible();
-    await expect(page.getByText('Processing', { exact: true })).toBeVisible();
+    await expect(orderItem.getByText('Processing', { exact: true })).toBeVisible();
   } finally {
     try {
       if (orderId) {
@@ -52,7 +56,7 @@ test('E2E-03: shows the API-created order correctly in the UI', async ({
           const cleanup = await ordersApi.cancel(orderId, headers);
           await expect(cleanup, 'Cancelling the API-created UI order failed').toBeOK();
         } else {
-          expect(['Cancelled', 'Shipped']).toContain(currentOrder.status);
+          expectTerminalOrderStatus(currentOrder.status, 'E2E-03 cleanup');
         }
       }
     } finally {

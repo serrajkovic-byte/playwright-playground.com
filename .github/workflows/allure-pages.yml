@@ -83,9 +83,10 @@ jobs:
               run_id: context.payload.workflow_run.id,
               attempt_number: context.payload.workflow_run.run_attempt,
             });
-            const job = jobs.find(item => item.name === 'test');
+            const job = jobs.find(item => item.name === 'live-smoke') ??
+              jobs.find(item => item.name === 'test');
             const successful = name =>
-              job?.steps?.some(step => step.name === name && step.conclusion === 'success');
+              Boolean(job?.steps?.some(step => step.name === name && step.conclusion === 'success'));
             const complete = successful('Run Chromium smoke tests') || (
               successful('Run full suite excluding smoke tests') &&
               successful('Run smoke tests across desktop and mobile')

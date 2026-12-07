@@ -7,10 +7,6 @@ on:
       - master
   pull_request:
 
-concurrency:
-  group: playground-site-tests
-  queue: max
-
 jobs:
   test:
     timeout-minutes: 60
@@ -24,11 +20,27 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - run: node --test .github/scripts/allure-publication.test.mjs
-      - run: node --test .github/scripts/check-playground-availability.test.mjs
+      - run: node --test .github/scripts/allure-publication.test.mjs .github/scripts/check-playground-availability.test.mjs .github/scripts/allure-ci-completeness.test.mjs
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
+
+  live-smoke:
+    needs: test
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: playground-site-tests
+      queue: max
+    env:
+      HUSKY: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
       - name: Check playground availability
         run: node .github/scripts/check-playground-availability.mjs
       - run: npx playwright install --with-deps chromium

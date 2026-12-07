@@ -39,9 +39,16 @@ once. Open a pull request to trigger both workflows, then select the checks in
 the protection rule. Confirm the ruleset is active and applies to `main`.
 
 The Playwright CI `test` job runs `npm ci`, lint, formatting checks, TypeScript
-type checking, Chromium installation, and the Chromium smoke tests. The full
-suite runs separately in regression. The branch policy check runs on pull
-requests and validates the source branch name.
+type checking, and local script tests. The separate `live-smoke` job runs
+Chromium smoke tests against the demo site; `generate-baseline` runs the visual
+baseline workflow. Leave those live-site jobs optional if rate limiting should
+not block merges. The full suite runs separately in regression. The branch
+policy check runs on pull requests and validates the source branch name.
+
+An administrator must verify the active ruleset requires the `test` and
+`Validate feature branch name` checks, and does not require `live-smoke` or
+`generate-baseline`. This allows merges without passing live-site checks; those
+checks still run and report failures.
 
 ## Repository access
 

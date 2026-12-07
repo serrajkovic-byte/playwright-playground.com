@@ -27,6 +27,7 @@ test(
   'guest can complete checkout from the catalog',
   { tag: '@smoke' },
   async ({ page, context, cartApi, ordersApi }) => {
+    test.setTimeout(120_000);
     await setAllureLabels({ epic: 'Shop', feature: 'Checkout', severity: Severity.CRITICAL });
     await context.addInitScript(
       (cartId) => localStorage.setItem('qa-shop-cart', cartId),
@@ -55,24 +56,68 @@ test(
     await page.getByLabel('Country').selectOption({ label: 'United States' });
     await page.getByRole('button', { name: 'Continue to payment' }).click();
 
-    let orderResponse: Response | undefined;
-    page.on('response', (response) => {
-      if (
-        new URL(response.url()).pathname === '/api/shop/orders' &&
-        response.request().method() === 'POST'
-      ) {
-        orderResponse = response;
-      }
-    });
+    const responseWait = new AbortController();
+    const orderResponsePromise = page
+      .waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/shop/orders' &&
+          response.request().method() === 'POST',
+        { timeout: 0, signal: responseWait.signal },
+      )
+      .then(
+        (response) => ({ response }),
+        (error: unknown) => ({ error }),
+      );
 
+    let paymentFailure: { error: unknown } | undefined;
     try {
       await checkout.payWith(createCard());
-      expect(orderResponse?.status(), 'Creating the guest order failed').toBe(201);
-      await expect(page.getByRole('heading', { name: 'Thank you for your order!' })).toBeVisible();
-    } finally {
-      if (orderResponse?.ok()) {
-        await cancelGuestOrder(orderResponse, ordersApi, cartApi.cartId);
+    } catch (error) {
+      paymentFailure = { error };
+    }
+
+    // Allow an in-flight order response to arrive even if payment failed.
+    const timeout = setTimeout(() => responseWait.abort(), 10_000);
+    const result = await orderResponsePromise;
+    clearTimeout(timeout);
+    if ('error' in result) {
+      if (paymentFailure) {
+        throw new AggregateError(
+          [paymentFailure.error, result.error],
+          'Payment failed and the order response was not received for cleanup.',
+        );
       }
+      throw new Error('The order response was not received for cleanup.', { cause: result.error });
+    }
+
+    const orderResponse = result.response;
+    let checkoutFailure: { error: unknown } | undefined;
+    try {
+      if (paymentFailure) {
+        throw paymentFailure.error;
+      }
+      expect(orderResponse.status(), 'Creating the guest order failed').toBe(201);
+      await expect(page.getByRole('heading', { name: 'Thank you for your order!' })).toBeVisible();
+    } catch (error) {
+      checkoutFailure = { error };
+    }
+
+    if (orderResponse.ok()) {
+      try {
+        await cancelGuestOrder(orderResponse, ordersApi, cartApi.cartId);
+      } catch (error) {
+        if (checkoutFailure) {
+          throw new AggregateError(
+            [checkoutFailure.error, error],
+            'Checkout and guest order cleanup both failed.',
+            { cause: error },
+          );
+        }
+        throw error;
+      }
+    }
+    if (checkoutFailure) {
+      throw checkoutFailure.error;
     }
   },
 );

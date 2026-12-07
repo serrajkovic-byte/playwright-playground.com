@@ -79,6 +79,13 @@ export default defineConfig({
       use: { ...devices['Pixel 7'], storageState: 'playwright/.auth/user.json' },
       dependencies: ['setup'],
     },
+    {
+      name: 'mobile-iphone',
+      testIgnore: '**/api/**',
+      grep: /@smoke/,
+      use: { ...devices['iPhone 14'], storageState: 'playwright/.auth/user.json' },
+      dependencies: ['setup'],
+    },
   ],
 
   /* Run your local dev server before starting the tests */

@@ -8,6 +8,7 @@ import { setAllureLabels } from '../../../src/utils/allure-labels';
 const PROMO_ROUTE = '/api/shop/cart/promo';
 const PROMO_MINIMUM_SPEND_CENTS = 20_000;
 const PROMO_TEST_CART_SUBTOTAL_CENTS = 22_800;
+const WELCOME20_DISCOUNT_CENTS = 2_000;
 
 async function readCartTotalCents(request: APIRequestContext, cartId: string): Promise<number> {
   return (await readCartById(request, cartId)).totalCents;
@@ -137,7 +138,6 @@ test('PROMO-API-05: API rejects WELCOME20 below its $200 minimum', async ({
   const headers = { 'X-Shop-Cart': cartId };
   const originalCart = await readCartById(request, cartId);
 
-  // The fixture uses the $199 Compact HD TV.
   expect(originalCart.subtotalCents).toBeLessThan(PROMO_MINIMUM_SPEND_CENTS);
 
   let promoApplied = false;
@@ -177,7 +177,6 @@ test('PROMO-API-05: API rejects WELCOME20 below its $200 minimum', async ({
     expect(cartAfterRejection.subtotalCents).toBe(originalCart.subtotalCents);
     expect(cartAfterRejection.totalCents).toBe(originalCart.totalCents);
   } finally {
-    // Protects against a regression that applies the promo instead of rejecting it.
     if (promoApplied) {
       await removePromo(request, cartId);
     }
@@ -225,6 +224,7 @@ test('PROMO-API-06: API applies WELCOME20 to a cart above $200', async ({
 
     const discountedCart = await readCartById(request, cartId);
     expect(discountedCart.promo).toBe('WELCOME20');
+    expect(discountedCart.discountCents).toBe(WELCOME20_DISCOUNT_CENTS);
     expect(discountedCart.totalCents).toBe(
       discountedCart.subtotalCents - discountedCart.discountCents + discountedCart.deliveryCents,
     );
@@ -274,7 +274,7 @@ test('PROMO-API-07: applying WELCOME20 replaces SAVE10', async ({ cartApi }) => 
 
     const cartWithSecondPromo = await readCart(cartApi);
     expect(cartWithSecondPromo.promo).toBe('WELCOME20');
-    expect(cartWithSecondPromo.discountCents).not.toBe(cartWithFirstPromo.discountCents);
+    expect(cartWithSecondPromo.discountCents).toBe(WELCOME20_DISCOUNT_CENTS);
     expect(cartWithSecondPromo.totalCents).toBe(
       cartWithSecondPromo.subtotalCents -
         cartWithSecondPromo.discountCents +

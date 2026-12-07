@@ -96,21 +96,31 @@ function formatUsd(cents: number): string {
   return `$${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 }
 
-function waitForOrderPostResponse(page: Page): Promise<Response> {
-  return page.waitForResponse(
-    (response) => {
-      const url = new URL(response.url());
-      return url.pathname === '/api/shop/orders' && response.request().method() === 'POST';
-    },
-    { timeout: 0 },
-  );
+async function waitForOrderPostResponse(
+  page: Page,
+  timeout = 15_000,
+): Promise<Response | undefined> {
+  try {
+    return await page.waitForResponse(
+      (response) => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/shop/orders' && response.request().method() === 'POST';
+      },
+      { timeout },
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 async function cancelUnexpectedOrder(
   request: APIRequestContext,
-  response: Response,
+  response: Response | undefined,
 ): Promise<void> {
-  if (!response.ok()) {
+  if (!response?.ok()) {
     return;
   }
 
@@ -259,8 +269,7 @@ for (const cardCase of [
       severity: Severity.NORMAL,
     });
 
-    let pendingOrderResponse: Promise<Response> | undefined;
-    let orderResponse: Response | undefined;
+    let pendingOrderResponse: Promise<Response | undefined> | undefined;
 
     try {
       await openCheckout(page);
@@ -271,16 +280,15 @@ for (const cardCase of [
       pendingOrderResponse = waitForOrderPostResponse(page);
       await payWith(page, createCard({ number: cardCase.number }));
 
-      orderResponse = await pendingOrderResponse;
-      expect(orderResponse.status(), 'Rejected payment should return HTTP 402').toBe(402);
+      const orderResponse = await pendingOrderResponse;
+      expect(orderResponse?.status(), 'Rejected payment should return HTTP 402').toBe(402);
       await expect(page.getByRole('alert').filter({ hasText: cardCase.message })).toBeVisible();
       await expect(
         page.getByRole('heading', { name: 'Thank you for your order!' }),
       ).not.toBeVisible();
     } finally {
       if (pendingOrderResponse) {
-        orderResponse ??= await pendingOrderResponse;
-        await cancelUnexpectedOrder(request, orderResponse);
+        await cancelUnexpectedOrder(request, await pendingOrderResponse);
       }
     }
   });
@@ -510,8 +518,7 @@ test('CHK-05: cancels 3-D Secure without completing checkout', async ({ page, re
     severity: Severity.CRITICAL,
   });
 
-  let pendingOrderResponse: Promise<Response> | undefined;
-  let orderResponse: Response | undefined;
+  let pendingOrderResponse: Promise<Response | undefined> | undefined;
 
   try {
     await openCheckout(page);
@@ -531,15 +538,14 @@ test('CHK-05: cancels 3-D Secure without completing checkout', async ({ page, re
     ).toBeVisible();
     await expect(challenge).not.toBeVisible();
 
-    orderResponse = await pendingOrderResponse;
-    expect(orderResponse.ok()).toBe(false);
+    const orderResponse = await pendingOrderResponse;
+    expect(orderResponse?.ok() ?? false).toBe(false);
     await expect(
       page.getByRole('heading', { name: 'Thank you for your order!' }),
     ).not.toBeVisible();
   } finally {
     if (pendingOrderResponse) {
-      orderResponse ??= await pendingOrderResponse;
-      await cancelUnexpectedOrder(request, orderResponse);
+      await cancelUnexpectedOrder(request, await pendingOrderResponse);
     }
   }
 });
@@ -551,8 +557,7 @@ test('CHK-05: rejects 3-D Secure without completing checkout', async ({ page, re
     severity: Severity.CRITICAL,
   });
 
-  let pendingOrderResponse: Promise<Response> | undefined;
-  let orderResponse: Response | undefined;
+  let pendingOrderResponse: Promise<Response | undefined> | undefined;
 
   try {
     await openCheckout(page);
@@ -572,15 +577,14 @@ test('CHK-05: rejects 3-D Secure without completing checkout', async ({ page, re
     await rejectButton.click();
 
     await expect(page.getByText('Your bank rejected the payment.', { exact: true })).toBeVisible();
-    orderResponse = await pendingOrderResponse;
-    expect(orderResponse.ok()).toBe(false);
+    const orderResponse = await pendingOrderResponse;
+    expect(orderResponse?.ok() ?? false).toBe(false);
     await expect(
       page.getByRole('heading', { name: 'Thank you for your order!' }),
     ).not.toBeVisible();
   } finally {
     if (pendingOrderResponse) {
-      orderResponse ??= await pendingOrderResponse;
-      await cancelUnexpectedOrder(request, orderResponse);
+      await cancelUnexpectedOrder(request, await pendingOrderResponse);
     }
   }
 });

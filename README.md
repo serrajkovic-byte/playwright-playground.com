@@ -142,11 +142,14 @@ testing.
 ## Regression tests
 
 The regression workflow runs the full configured Playwright suite in four
-parallel shards on pushes to `main` and nightly at 02:00 UTC. Individual shard
-reports are merged into the `playwright-regression-report` HTML artifact, even
-when tests fail. If a shard cannot produce a report, the merge job fails and
-any uploaded merged report is incomplete. The existing pull request checks
-continue to run separately. Tests skipped by their own conditions remain skipped.
+shards, one at a time to reduce traffic to the shared site, on pushes to `main`
+and nightly at 02:00 UTC. Individual shard reports are merged into the
+`playwright-regression-report` HTML artifact, even when tests fail. If a shard
+cannot produce a report, the merge job fails and any uploaded merged report is
+incomplete. CI and other users can still access the site concurrently, so this
+does not guarantee that rate limits will not occur. The existing pull request
+checks continue to run separately. Tests skipped by their own conditions remain
+skipped.
 
 ## Allure reports
 

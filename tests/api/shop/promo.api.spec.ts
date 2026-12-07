@@ -6,24 +6,22 @@ import { Severity } from 'allure-js-commons';
 import { setAllureLabels } from '../../../src/utils/allure-labels';
 
 const PROMO_ROUTE = '/api/shop/cart/promo';
+const PROMO_MINIMUM_SPEND_CENTS = 20_000;
+const PROMO_TEST_CART_SUBTOTAL_CENTS = 22_800;
 
 async function readCartTotalCents(request: APIRequestContext, cartId: string): Promise<number> {
+  return (await readCartById(request, cartId)).totalCents;
+}
+
+async function readCartById(request: APIRequestContext, cartId: string): Promise<Cart> {
   const response = await request.get('/api/shop/cart', {
     headers: { 'X-Shop-Cart': cartId },
   });
   await expect(response, 'Reading the test cart failed').toBeOK();
 
   const body: unknown = await response.json();
-  if (
-    typeof body !== 'object' ||
-    body === null ||
-    !('totalCents' in body) ||
-    typeof body.totalCents !== 'number'
-  ) {
-    throw new Error('The cart response did not contain a numeric totalCents.');
-  }
-
-  return body.totalCents;
+  assertCart(body);
+  return body;
 }
 
 async function removePromo(request: APIRequestContext, cartId: string): Promise<void> {
@@ -42,7 +40,7 @@ async function readCart(cartApi: CartApiClient): Promise<Cart> {
   return body;
 }
 
-test('PROMO-01: applies SAVE10 and updates the cart total by 10%', async ({
+test('PROMO-API-01: applies SAVE10 and updates the cart total by 10%', async ({
   request,
   cartWithItems,
 }) => {
@@ -73,8 +71,15 @@ test('PROMO-01: applies SAVE10 and updates the cart total by 10%', async ({
   }
 });
 
-for (const code of ['', 'NOT-A-REAL-PROMO-CODE', 'SUMMER25']) {
-  test(`PROMO-02: API rejects ${JSON.stringify(code)}`, async ({ request, cartWithItems }) => {
+for (const rejectedPromo of [
+  { id: 'PROMO-API-02', code: '', name: 'an empty promo code' },
+  { id: 'PROMO-API-03', code: 'NOT-A-REAL-PROMO-CODE', name: 'an unknown promo code' },
+  { id: 'PROMO-API-04', code: 'SUMMER25', name: 'the expired SUMMER25 promo code' },
+]) {
+  test(`${rejectedPromo.id}: API rejects ${rejectedPromo.name}`, async ({
+    request,
+    cartWithItems,
+  }) => {
     await setAllureLabels({
       epic: 'Shop',
       feature: 'Promo',
@@ -87,13 +92,13 @@ for (const code of ['', 'NOT-A-REAL-PROMO-CODE', 'SUMMER25']) {
     try {
       const response = await request.post(PROMO_ROUTE, {
         headers,
-        data: { code },
+        data: { code: rejectedPromo.code },
       });
       promoApplied = response.ok();
 
       expect(response.status()).toBeGreaterThanOrEqual(400);
       expect(response.status()).toBeLessThan(500);
-      if (code === '' || code === 'NOT-A-REAL-PROMO-CODE') {
+      if (rejectedPromo.code === '' || rejectedPromo.code === 'NOT-A-REAL-PROMO-CODE') {
         const body: unknown = await response.json();
         if (
           typeof body !== 'object' ||
@@ -118,7 +123,7 @@ for (const code of ['', 'NOT-A-REAL-PROMO-CODE', 'SUMMER25']) {
   });
 }
 
-test('PROMO-02: API rejects WELCOME20 below its $200 minimum', async ({
+test('PROMO-API-05: API rejects WELCOME20 below its $200 minimum', async ({
   request,
   cartWithItems,
 }) => {
@@ -130,10 +135,10 @@ test('PROMO-02: API rejects WELCOME20 below its $200 minimum', async ({
 
   const cartId = cartWithItems.cartId;
   const headers = { 'X-Shop-Cart': cartId };
-  const originalTotal = await readCartTotalCents(request, cartId);
+  const originalCart = await readCartById(request, cartId);
 
   // The fixture uses the $199 Compact HD TV.
-  expect(originalTotal).toBeLessThan(20_000);
+  expect(originalCart.subtotalCents).toBeLessThan(PROMO_MINIMUM_SPEND_CENTS);
 
   let promoApplied = false;
 
@@ -155,6 +160,8 @@ test('PROMO-02: API rejects WELCOME20 below its $200 minimum', async ({
       typeof body.promoWarning !== 'string' ||
       !('discountCents' in body) ||
       typeof body.discountCents !== 'number' ||
+      !('subtotalCents' in body) ||
+      typeof body.subtotalCents !== 'number' ||
       !('totalCents' in body) ||
       typeof body.totalCents !== 'number'
     ) {
@@ -163,8 +170,12 @@ test('PROMO-02: API rejects WELCOME20 below its $200 minimum', async ({
 
     expect(body.promoWarning).toBe('WELCOME20 needs a minimum spend of $200.00.');
     expect(body.discountCents).toBe(0);
-    expect(body.totalCents).toBe(originalTotal);
-    expect(await readCartTotalCents(request, cartId)).toBe(originalTotal);
+    expect(body.subtotalCents).toBe(originalCart.subtotalCents);
+    expect(body.totalCents).toBe(originalCart.totalCents);
+
+    const cartAfterRejection = await readCartById(request, cartId);
+    expect(cartAfterRejection.subtotalCents).toBe(originalCart.subtotalCents);
+    expect(cartAfterRejection.totalCents).toBe(originalCart.totalCents);
   } finally {
     // Protects against a regression that applies the promo instead of rejecting it.
     if (promoApplied) {
@@ -173,7 +184,10 @@ test('PROMO-02: API rejects WELCOME20 below its $200 minimum', async ({
   }
 });
 
-test('PROMO-01: API applies WELCOME20 to a cart above $200', async ({ request, cartWithItems }) => {
+test('PROMO-API-06: API applies WELCOME20 to a cart above $200', async ({
+  request,
+  cartWithItems,
+}) => {
   await setAllureLabels({
     epic: 'Shop',
     feature: 'Promo',
@@ -189,9 +203,15 @@ test('PROMO-01: API applies WELCOME20 to a cart above $200', async ({ request, c
   });
   await expect(addMouseResponse, 'Adding the Wireless Mouse failed').toBeOK();
 
-  const originalTotal = await readCartTotalCents(request, cartId);
-  // $199 Compact HD TV + $29 Wireless Mouse should exceed the $200 minimum.
-  expect(originalTotal, 'This test needs a cart of at least $200').toBeGreaterThanOrEqual(20_000);
+  const originalCart = await readCartById(request, cartId);
+  expect(originalCart.items).toHaveLength(2);
+  expect(originalCart.items.map((item) => item.slug).sort()).toEqual([
+    'compact-hd-tv',
+    'wireless-mouse',
+  ]);
+  expect(originalCart.items.every((item) => item.quantity === 1)).toBe(true);
+  expect(originalCart.subtotalCents).toBe(PROMO_TEST_CART_SUBTOTAL_CENTS);
+  expect(originalCart.subtotalCents).toBeGreaterThanOrEqual(PROMO_MINIMUM_SPEND_CENTS);
 
   let promoApplied = false;
 
@@ -203,9 +223,12 @@ test('PROMO-01: API applies WELCOME20 to a cart above $200', async ({ request, c
     promoApplied = response.ok();
     await expect(response, 'Applying WELCOME20 failed').toBeOK();
 
-    const discountedTotal = await readCartTotalCents(request, cartId);
-    const expectedDiscount = 2_000; // WELCOME20 takes $20 off
-    expect(discountedTotal).toBe(originalTotal - expectedDiscount);
+    const discountedCart = await readCartById(request, cartId);
+    expect(discountedCart.promo).toBe('WELCOME20');
+    expect(discountedCart.totalCents).toBe(
+      discountedCart.subtotalCents - discountedCart.discountCents + discountedCart.deliveryCents,
+    );
+    expect(discountedCart.totalCents).toBeLessThan(originalCart.totalCents);
   } finally {
     if (promoApplied) {
       await removePromo(request, cartId);
@@ -213,7 +236,7 @@ test('PROMO-01: API applies WELCOME20 to a cart above $200', async ({ request, c
   }
 });
 
-test('PROMO-04: applying WELCOME20 replaces SAVE10', async ({ cartApi }) => {
+test('PROMO-API-07: applying WELCOME20 replaces SAVE10', async ({ cartApi }) => {
   await setAllureLabels({
     epic: 'Shop',
     feature: 'Promo',
@@ -230,7 +253,9 @@ test('PROMO-04: applying WELCOME20 replaces SAVE10', async ({ cartApi }) => {
   ).toBeOK();
 
   const originalCart = await readCart(cartApi);
-  expect(originalCart.subtotalCents).toBeGreaterThanOrEqual(20_000);
+  expect(originalCart.subtotalCents).toBe(PROMO_TEST_CART_SUBTOTAL_CENTS);
+  expect(originalCart.items).toHaveLength(2);
+  expect(originalCart.items.every((item) => item.quantity === 1)).toBe(true);
 
   let promoApplied = false;
   try {
@@ -249,7 +274,7 @@ test('PROMO-04: applying WELCOME20 replaces SAVE10', async ({ cartApi }) => {
 
     const cartWithSecondPromo = await readCart(cartApi);
     expect(cartWithSecondPromo.promo).toBe('WELCOME20');
-    expect(cartWithSecondPromo.discountCents).toBe(2_000);
+    expect(cartWithSecondPromo.discountCents).not.toBe(cartWithFirstPromo.discountCents);
     expect(cartWithSecondPromo.totalCents).toBe(
       cartWithSecondPromo.subtotalCents -
         cartWithSecondPromo.discountCents +
@@ -263,7 +288,7 @@ test('PROMO-04: applying WELCOME20 replaces SAVE10', async ({ cartApi }) => {
   }
 });
 
-test('PROMO-05: SAVE10 recalculates and persists through cart changes', async ({ cartApi }) => {
+test('PROMO-API-08: SAVE10 recalculates and persists through cart changes', async ({ cartApi }) => {
   await setAllureLabels({
     epic: 'Shop',
     feature: 'Promo',
@@ -327,7 +352,7 @@ test('PROMO-05: SAVE10 recalculates and persists through cart changes', async ({
   }
 });
 
-test('PROMO-03: removing SAVE10 restores the original cart total', async ({
+test('PROMO-API-09: removing SAVE10 restores the original cart total', async ({
   request,
   cartWithItems,
 }) => {

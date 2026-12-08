@@ -26,6 +26,16 @@ An Allure step contains a JSON attachment with the URL, status, measured
 `responseTimeMs`, `thresholdMs`, and `passed`. Timings are not available if the
 request itself fails before returning a response.
 
+## CI job summary
+
+In CI each Playwright step writes a JSON report to `ci-summary/` (via
+`PLAYWRIGHT_JSON_OUTPUT_NAME`). `.github/scripts/test-summary.mjs` reads those reports and
+adds a **job summary** to the workflow run with the final conclusion (passed/failed),
+counts of passed, failed, flaky and skipped tests, the flaky and failed test names, and an
+NF-05 table of endpoint response times against their thresholds. The summary step runs even
+when earlier steps fail. Flaky tests only appear if retries are enabled; CI currently uses
+`--retries=0`, so the report will normally say "None detected".
+
 Run the local helper tests without contacting the demo site:
 
 ```powershell

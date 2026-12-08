@@ -53,6 +53,10 @@ type TestFixtures = {
   shopperWithCart: ShopperWithCart;
 };
 
+type WorkerFixtures = {
+  loginUser: User;
+};
+
 async function clearTestCart(
   request: APIRequestContext,
   cartUrl: string,
@@ -89,7 +93,26 @@ async function clearTestCart(
   }
 }
 
-export const test = base.extend<TestFixtures>({
+export const test = base.extend<TestFixtures, WorkerFixtures>({
+  loginUser: [
+    async ({ playwright }, use, workerInfo) => {
+      const baseURL = workerInfo.project.use.baseURL;
+      if (!baseURL) {
+        throw new Error('BASE_URL is required for the login user fixture.');
+      }
+
+      const request = await playwright.request.newContext({ baseURL });
+      try {
+        const user = createUser();
+        const response = await new AuthApiClient(request, baseURL).register(user);
+        expect(response.status(), 'Registering the shared login user failed').toBe(201);
+        await use(user);
+      } finally {
+        await request.dispose();
+      }
+    },
+    { scope: 'worker' },
+  ],
   cartApi: async ({ request, baseURL }, use) => {
     if (!baseURL) {
       throw new Error('BASE_URL is required for the cart API fixture.');

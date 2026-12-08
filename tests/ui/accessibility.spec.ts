@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page, TestInfo } from '@playwright/test';
 import { Severity } from 'allure-js-commons';
 import { expect, test } from '../../src/fixtures/test';
-import { CartPage } from '../../src/ui/pages/cart.page';
+import { CART_STORAGE_KEY, CartPage } from '../../src/ui/pages/cart.page';
 import { ShopPage } from '../../src/ui/pages/shop.page';
 import { setAllureLabels } from '../../src/utils/allure-labels';
 
@@ -23,8 +23,10 @@ async function scanPage(page: Page, testInfo: TestInfo): Promise<void> {
 }
 
 async function openCart(page: Page, cartId: string): Promise<CartPage> {
-  await page.goto('/shop');
-  await page.evaluate((id) => localStorage.setItem('qa-shop-cart', id), cartId);
+  await page.addInitScript(({ key, value }) => window.localStorage.setItem(key, value), {
+    key: CART_STORAGE_KEY,
+    value: cartId,
+  });
   const cart = new CartPage(page);
   await cart.open();
   await expect(cart.item('Compact HD TV')).toBeVisible();

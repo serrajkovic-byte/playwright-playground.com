@@ -69,19 +69,20 @@ See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and we
 
 ## Commands
 
-| Command                                                                       | Purpose                              |
-| ----------------------------------------------------------------------------- | ------------------------------------ |
-| `npm test`                                                                    | Run all Playwright tests             |
-| `npx playwright test tests/api/practice/api.testrun.spec.ts --project=api`    | Run the API order example            |
-| `npx playwright test tests/ui/practice/ui.testrun.spec.ts --project=chromium` | Run the UI checkout example          |
-| `npm run test:ui`                                                             | Open Playwright UI mode              |
-| `npm run test:headed`                                                         | Run tests with a visible browser     |
-| `npm run test:report`                                                         | Open the last HTML report            |
-| `npm run report`                                                              | Generate and open the Allure report  |
-| `npm run lint`                                                                | Run ESLint                           |
-| `npm run format:check`                                                        | Check formatting with Prettier       |
-| `npm run format`                                                              | Format supported files with Prettier |
-| `npm run typecheck`                                                           | Check TypeScript types               |
+| Command                                                                       | Purpose                                                |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `npm test`                                                                    | Run all Playwright tests                               |
+| `npm run test:stability`                                                      | Reset sandbox and run five full-suite stability passes |
+| `npx playwright test tests/api/practice/api.testrun.spec.ts --project=api`    | Run the API order example                              |
+| `npx playwright test tests/ui/practice/ui.testrun.spec.ts --project=chromium` | Run the UI checkout example                            |
+| `npm run test:ui`                                                             | Open Playwright UI mode                                |
+| `npm run test:headed`                                                         | Run tests with a visible browser                       |
+| `npm run test:report`                                                         | Open the last HTML report                              |
+| `npm run report`                                                              | Generate and open the Allure report                    |
+| `npm run lint`                                                                | Run ESLint                                             |
+| `npm run format:check`                                                        | Check formatting with Prettier                         |
+| `npm run format`                                                              | Format supported files with Prettier                   |
+| `npm run typecheck`                                                           | Check TypeScript types                                 |
 
 While developing, run only the relevant test file and project, for example:
 
@@ -99,6 +100,22 @@ trace path.
 If a page cannot load or a trace shows HTTP 429, stop rerunning tests and wait
 for the site's limit to reset. A 429 confirms rate limiting for that request,
 but does not by itself prove every failure has the same cause.
+
+The shared demo sandbox can fill with test accounts and return HTTP 409. The
+T08 stability runner runs each Playwright project separately and resets the
+configured sandbox before each project, so one project cannot fill the sandbox
+for the next. It repeats the full project matrix five times by default. Resetting
+deletes sandbox data, so use this only with a disposable test sandbox and
+coordinate first if the target is shared. In PowerShell, explicitly enable the
+reset before running:
+
+```powershell
+$env:T08_ALLOW_SANDBOX_RESET = "1"
+npm run test:stability
+```
+
+The runner defaults to five passes. Set `T08_REPEAT_COUNT` to change the count;
+`BASE_URL` selects the target and is read from the environment or `.env`.
 
 The UI practice test creates a simulated order. Set `RUN_MUTATING_TESTS=true` to enable it; otherwise it is skipped. In PowerShell:
 

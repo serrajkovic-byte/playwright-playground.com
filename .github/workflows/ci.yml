@@ -49,6 +49,10 @@ jobs:
           mkdir -p playwright/.auth
           printf '{"cookies":[],"origins":[]}\n' > playwright/.auth/user.json
           npx playwright test --project=chromium --grep "@smoke" --no-deps --retries=0
+      - name: Run search API tests
+        run: npx playwright test tests/api/shop/search-combined-api.spec.ts tests/api/shop/search-robust-api.spec.ts --project=api --no-deps --retries=0
+      - name: Run robust search UI test
+        run: npx playwright test tests/ui/catalog/search-robust.spec.ts --project=chromium --no-deps --retries=0
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

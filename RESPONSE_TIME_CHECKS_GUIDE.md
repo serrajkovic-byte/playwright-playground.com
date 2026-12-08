@@ -6,11 +6,15 @@ The callback must make the request; passing an already completed response cannot
 
 ```typescript
 const response = await checkResponseTime(() => cartApi.getCart(), {
+  expectedStatus: 200,
   thresholdMs: 1000,
   soft: true,
 });
-expect(response.status()).toBe(200);
 ```
+
+`expectedStatus` is required and is asserted (hard) before the timing is evaluated or
+attached, so an unexpected response such as a 401 or 400 can never produce a passing
+performance check.
 
 The helper returns the original Playwright response. The default threshold is 1,000 ms,
 and the response must take **less than** the threshold. `soft` defaults to `true`:

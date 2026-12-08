@@ -1,188 +1,152 @@
 import { Severity } from 'allure-js-commons';
 
+import type { ShopOrder } from '../../../src/api/schemas/order.schema';
+import { createOrderPayload } from '../../../src/data/factories';
 import { expect, test } from '../../../src/fixtures/test-fixtures';
-import { checkResponseTime } from '../../../src/utils/response-time-checks';
 import { setAllureLabels } from '../../../src/utils/allure-labels';
+import { checkResponseTime } from '../../../src/utils/response-time-checks';
+import { addCompactTv, headersFor } from '../shop/shop-test-helpers';
 
 const ALLURE = { epic: 'Non-functional', feature: 'API Response Time' };
-const RESPONSE_TIME_THRESHOLD_MS = 1000;
+const THRESHOLD_MS = 1000;
+const SLUG = 'compact-hd-tv';
 
 test.describe('NF-05: API Response Time Checks', () => {
-  test('NF-05-01: Shop - Get Cart endpoint responds within 1s', async ({ cartApi }) => {
+  test('NF-05-01: Get Cart responds within 1s', async ({ cartApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.CRITICAL });
 
-    const response = await checkResponseTime(() => cartApi.getCart(), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => cartApi.getCart(), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBe(200);
   });
 
-  test('NF-05-02: Shop - Add to Cart endpoint responds within 1s', async ({ cartApi }) => {
+  test('NF-05-02: Add to Cart responds within 1s', async ({ cartApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
 
-    const response = await checkResponseTime(
-      () => cartApi.addItem({ slug: 'compact-hd-tv', quantity: 1 }),
-      {
-        thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-        soft: true,
-      },
-    );
-
-    expect(response.status()).toBe(201);
+    await checkResponseTime(() => cartApi.addItem({ slug: SLUG, quantity: 1 }), {
+      expectedStatus: 201,
+      thresholdMs: THRESHOLD_MS,
+    });
   });
 
-  test('NF-05-03: Shop - Get Product Details endpoint responds within 1s', async ({ shopApi }) => {
+  test('NF-05-03: Get Product Details responds within 1s', async ({ shopApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
 
-    const response = await checkResponseTime(() => shopApi.getProductBySlug('compact-hd-tv'), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => shopApi.getProductBySlug(SLUG), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBe(200);
   });
 
-  test('NF-05-04: Shop - Get Products endpoint responds within 1s', async ({ shopApi }) => {
+  test('NF-05-04: List Products responds within 1s', async ({ shopApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
 
-    const response = await checkResponseTime(() => shopApi.getProducts(), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => shopApi.getProducts(), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBe(200);
   });
 
-  test('NF-05-05: Shop - Search Products by query responds within 1s', async ({ shopApi }) => {
+  test('NF-05-05: Search Products responds within 1s', async ({ shopApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
 
-    const response = await checkResponseTime(() => shopApi.getProducts('TV'), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => shopApi.getProducts('TV'), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBe(200);
   });
 
-  test('NF-05-06: Shop - Apply Promo Code endpoint responds within 1s', async ({ cartApi }) => {
+  test('NF-05-06: Apply Promo Code responds within 1s', async ({ cartApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
+    await expect(await cartApi.addItem({ slug: SLUG, quantity: 1 }), 'Adding TV failed').toBeOK();
+    await expect(
+      await cartApi.addItem({ slug: 'wireless-mouse', quantity: 1 }),
+      'Adding mouse failed',
+    ).toBeOK();
 
-    const response = await checkResponseTime(() => cartApi.applyPromo('TESTCODE'), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => cartApi.applyPromo('SAVE10'), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    // Promo might return 400 or 200, but it should be fast
-    expect(response.status()).toBeLessThanOrEqual(400);
   });
 
-  test('NF-05-07: Shop - Remove Promo Code endpoint responds within 1s', async ({ cartApi }) => {
+  test('NF-05-07: Remove Promo Code responds within 1s', async ({ cartApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
+    await expect(await cartApi.addItem({ slug: SLUG, quantity: 1 }), 'Adding TV failed').toBeOK();
+    await expect(
+      await cartApi.addItem({ slug: 'wireless-mouse', quantity: 1 }),
+      'Adding mouse failed',
+    ).toBeOK();
+    await expect(await cartApi.applyPromo('SAVE10'), 'Applying SAVE10 failed').toBeOK();
 
-    // Apply promo first
-    await cartApi.applyPromo('TESTCODE');
-
-    // Then remove it
-    const response = await checkResponseTime(() => cartApi.removePromo(), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => cartApi.removePromo(), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBeLessThanOrEqual(200);
   });
 
-  test('NF-05-08: Shop - Update Cart Item endpoint responds within 1s', async ({ cartApi }) => {
+  test('NF-05-08: Update Cart Item responds within 1s', async ({ cartApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
+    await expect(await cartApi.addItem({ slug: SLUG, quantity: 1 }), 'Adding TV failed').toBeOK();
 
-    // Add item first
-    await cartApi.addItem({ slug: 'compact-hd-tv', quantity: 1 });
-
-    // Update item
-    const response = await checkResponseTime(() => cartApi.updateItem('compact-hd-tv', 2), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => cartApi.updateItem(SLUG, 2), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBeLessThanOrEqual(200);
   });
 
-  test('NF-05-09: Shop - Remove from Cart endpoint responds within 1s', async ({ cartApi }) => {
+  test('NF-05-09: Remove from Cart responds within 1s', async ({ cartApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
+    await expect(await cartApi.addItem({ slug: SLUG, quantity: 1 }), 'Adding TV failed').toBeOK();
 
-    // Add item first
-    await cartApi.addItem({ slug: 'compact-hd-tv', quantity: 1 });
-
-    // Remove item
-    const response = await checkResponseTime(() => cartApi.removeItem('compact-hd-tv'), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => cartApi.removeItem(SLUG), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBeLessThanOrEqual(200);
   });
 
-  test('NF-05-10: Shop - Create Order endpoint responds within 1s', async ({
-    ordersApi,
-    authedUser,
-  }) => {
+  test('NF-05-10: Create Order responds within 1s', async ({ apiShopper, ordersApi, request }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.CRITICAL });
+    const headers = headersFor(apiShopper);
+    await addCompactTv(request, headers);
 
-    // Create order
-    const response = await checkResponseTime(
-      () =>
-        ordersApi.create(
-          { 'X-Shop-Cart': 'test-cart' },
-          {
-            email: authedUser.user.email,
-            address: {
-              fullName: `${authedUser.user.firstName} ${authedUser.user.lastName}`,
-              street: 'Test Street',
-              city: 'Test City',
-              postcode: '12345',
-              country: 'Test Country',
-            },
-            delivery: 'standard',
-            card: {
-              number: '4532123456789010',
-              expiry: '12/25',
-              cvc: '123',
-              name: `${authedUser.user.firstName} ${authedUser.user.lastName}`,
-            },
-          },
-        ),
-      {
-        thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-        soft: true,
-      },
-    );
-
-    // Order creation might return various status codes
-    expect(response.status()).toBeLessThanOrEqual(500);
+    let orderId: string | undefined;
+    try {
+      const response = await checkResponseTime(
+        () =>
+          ordersApi.create(
+            headers,
+            createOrderPayload(apiShopper.user.email, {
+              fullName: `${apiShopper.user.firstName} ${apiShopper.user.lastName}`,
+            }),
+          ),
+        { expectedStatus: 201, thresholdMs: THRESHOLD_MS },
+      );
+      orderId = ((await response.json()) as ShopOrder).id;
+    } finally {
+      if (orderId) {
+        const cleanup = await ordersApi.cancel(orderId, headers);
+        await expect(cleanup, 'Cancelling the NF-05 test order failed').toBeOK();
+      }
+    }
   });
 
-  test('NF-05-11: Shop - List Orders endpoint responds within 1s', async ({ ordersApi }) => {
+  test('NF-05-11: List Orders responds within 1s', async ({ apiShopper, ordersApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
 
-    const response = await checkResponseTime(() => ordersApi.list(), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => ordersApi.list(headersFor(apiShopper)), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBeLessThanOrEqual(200);
   });
 
-  test('NF-05-12: Shop - Get Cart with delivery pricing responds within 1s', async ({
-    cartApi,
-  }) => {
+  test('NF-05-12: Get Cart with delivery pricing responds within 1s', async ({ cartApi }) => {
     await setAllureLabels({ ...ALLURE, severity: Severity.NORMAL });
 
-    const response = await checkResponseTime(() => cartApi.getCart('standard'), {
-      thresholdMs: RESPONSE_TIME_THRESHOLD_MS,
-      soft: true,
+    await checkResponseTime(() => cartApi.getCart('standard'), {
+      expectedStatus: 200,
+      thresholdMs: THRESHOLD_MS,
     });
-
-    expect(response.status()).toBe(200);
   });
 });

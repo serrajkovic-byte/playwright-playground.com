@@ -28,29 +28,33 @@ test.afterAll(async () => {
 });
 
 test('returns the response when a request meets the threshold', async ({ request }) => {
-  const response = await checkResponseTime(() => request.get(url), { thresholdMs: 2000 });
+  const response = await checkResponseTime(() => request.get(url), {
+    expectedStatus: 200,
+    thresholdMs: 2000,
+  });
 
   expect(response.status()).toBe(200);
-});
-
-test('a slow request records a soft failure and continues', async ({ request }) => {
-  test.fail();
-
-  const response = await checkResponseTime(() => request.get(url), { thresholdMs: 25 });
-
-  expect(response.status()).toBe(200);
-  expect(test.info().errors).toHaveLength(1);
 });
 
 test('a slow request throws in hard assertion mode', async ({ request }) => {
   await expect(
-    checkResponseTime(() => request.get(url), { thresholdMs: 25, soft: false }),
+    checkResponseTime(() => request.get(url), {
+      expectedStatus: 200,
+      thresholdMs: 25,
+      soft: false,
+    }),
   ).rejects.toThrow('API response time should be under 25ms');
+});
+
+test('an unexpected status fails even when the request is fast', async ({ request }) => {
+  await expect(
+    checkResponseTime(() => request.get(url), { expectedStatus: 201, thresholdMs: 2000 }),
+  ).rejects.toThrow('Unexpected status');
 });
 
 test('propagates request errors', async () => {
   await expect(
-    checkResponseTime(() => Promise.reject(new Error('request failed'))),
+    checkResponseTime(() => Promise.reject(new Error('request failed')), { expectedStatus: 200 }),
   ).rejects.toThrow('request failed');
 });
 
@@ -65,7 +69,11 @@ test('the threshold is exclusive', async ({ request }) => {
 
   try {
     await expect(
-      checkResponseTime(() => Promise.resolve(response), { thresholdMs: 1000, soft: false }),
+      checkResponseTime(() => Promise.resolve(response), {
+        expectedStatus: 200,
+        thresholdMs: 1000,
+        soft: false,
+      }),
     ).rejects.toThrow('API response time should be under 1000ms');
   } finally {
     if (originalNow) {

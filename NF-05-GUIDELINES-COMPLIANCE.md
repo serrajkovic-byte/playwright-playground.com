@@ -1,5 +1,8 @@
 # NF-05 Implementation: Demo Site Guidelines Compliance ✅
 
+> Historical document: the compliance, request-count, and safety claims below are
+> unverified. See [the current response-time guide](RESPONSE_TIME_CHECKS_GUIDE.md).
+
 ## Overview
 
 This document verifies that the NF-05 implementation follows all best practices for minimizing demo site load and respecting rate limits.

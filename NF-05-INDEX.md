@@ -1,5 +1,8 @@
 # NF-05 Implementation Index
 
+> Historical document: the examples and completion claims below are outdated or
+> unverified. See [the current response-time guide](RESPONSE_TIME_CHECKS_GUIDE.md).
+
 Welcome to the NF-05 API Response Time Soft Checks implementation!
 
 ## 📋 Quick Navigation

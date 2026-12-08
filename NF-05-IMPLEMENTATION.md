@@ -1,5 +1,8 @@
 # NF-05 Implementation Summary: API Response Time Soft Checks
 
+> Historical document: the implementation details and claims below predate the
+> timing fix. See [the current response-time guide](RESPONSE_TIME_CHECKS_GUIDE.md).
+
 ## Overview
 
 This implementation addresses the **NF-05** scenario: "API response time under 1 s for each endpoint (soft assertion)" with timings visible in Allure reports.

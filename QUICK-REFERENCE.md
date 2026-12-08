@@ -1,5 +1,8 @@
 # Quick Reference: NF-05 API Response Time Implementation
 
+> Historical document: the examples and claims below predate the timing fix and
+> are outdated. See [the current response-time guide](RESPONSE_TIME_CHECKS_GUIDE.md).
+
 ## 🎯 Objective
 
 Implement API response time soft checks with Allure reporting for the NF-05 scenario.

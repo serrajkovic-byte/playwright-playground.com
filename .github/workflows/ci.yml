@@ -24,6 +24,7 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
+      - run: npx playwright test tests/api/performance/response-time-checks.spec.ts --project=api --no-deps --retries=0
 
   live-smoke:
     needs: test

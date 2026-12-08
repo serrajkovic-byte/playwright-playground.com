@@ -1,5 +1,8 @@
 # ✅ NF-05 Implementation: Guidelines Verification Complete
 
+> Historical document: the compliance, request-count, and safety claims below are
+> unverified. See [the current response-time guide](RESPONSE_TIME_CHECKS_GUIDE.md).
+
 ## Executive Summary
 
 The **NF-05 API Response Time Soft Checks** implementation has been verified to follow **ALL 7 demo site best practice guidelines** with **100% compliance**.

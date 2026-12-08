@@ -3,6 +3,7 @@
 node_modules/
 .tsupgrader/
 /test-results/
+/ci-summary/
 /playwright-report/
 /blob-report/
 /allure-results/

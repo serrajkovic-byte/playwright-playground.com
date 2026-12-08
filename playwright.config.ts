@@ -28,6 +28,8 @@ export default defineConfig({
         ['list'],
         ['html', { open: 'never' }],
         ['junit', { outputFile: 'test-results/junit.xml' }],
+        // Only when a CI step names an output file, so other runs don't print JSON to stdout.
+        ...(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME ? ([['json']] as const) : []),
         ['allure-playwright', { detail: false }],
       ]
     : [['list'], ['html', { open: 'never' }], ['allure-playwright', { detail: false }]],

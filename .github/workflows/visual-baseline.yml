@@ -10,6 +10,10 @@ name: Visual baseline
       - '.github/workflows/visual-baseline.yml'
   workflow_dispatch: {}
 
+concurrency:
+  group: playground-site-tests
+  queue: max
+
 permissions:
   contents: read
 
@@ -26,11 +30,17 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
+      - name: Check playground availability
+        run: node .github/scripts/check-playground-availability.mjs
       - run: npx playwright install --with-deps chromium
+      - name: Prepare guest storage
+        run: |
+          mkdir -p playwright/.auth
+          printf '{"cookies":[],"origins":[]}\n' > playwright/.auth/user.json
       - name: Generate Chromium baseline
-        run: npx playwright test tests/ui/visual/catalog.visual.spec.ts --project=chromium --update-snapshots
+        run: npx playwright test tests/ui/visual/catalog.visual.spec.ts --project=chromium --update-snapshots --no-deps --retries=0
       - name: Verify baseline across three runs
-        run: npx playwright test tests/ui/visual/catalog.visual.spec.ts --project=chromium --retries=0 --repeat-each=3
+        run: npx playwright test tests/ui/visual/catalog.visual.spec.ts --project=chromium --retries=0 --repeat-each=3 --no-deps
       - name: Upload visual baseline
         if: always()
         uses: actions/upload-artifact@v4

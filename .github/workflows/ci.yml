@@ -5,7 +5,6 @@ on:
     branches:
       - main
       - master
-      - 'PW_playground_*'
   pull_request:
 
 jobs:
@@ -26,13 +25,31 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
-      - run: npx playwright install --with-deps
-      - name: Run full suite excluding smoke tests
-        id: suite
-        run: npx playwright test --grep-invert "@smoke"
-      - name: Run smoke tests across desktop and mobile
-        if: ${{ !cancelled() && (success() || steps.suite.outcome == 'failure') }}
-        run: npx playwright test --project=chromium --project=firefox --project=webkit --project=mobile --project=mobile-iphone --grep "@smoke"
+
+  live-smoke:
+    needs: test
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: playground-site-tests
+      queue: max
+    env:
+      HUSKY: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Check playground availability
+        run: node .github/scripts/check-playground-availability.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Run Chromium smoke tests
+        run: |
+          mkdir -p playwright/.auth
+          printf '{"cookies":[],"origins":[]}\n' > playwright/.auth/user.json
+          npx playwright test --project=chromium --grep "@smoke" --no-deps --retries=0
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

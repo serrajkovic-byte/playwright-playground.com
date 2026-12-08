@@ -43,7 +43,7 @@ function sameRun(a, b) {
 }
 
 function decision(current, previous, isAncestor) {
-  if (!previous) return 'publish';
+  if (!previous || previous.state === 'abandoned') return 'publish';
   if (previous.state === 'pending') {
     if (sameRun(current, previous.run)) return 'publish';
     throw new Error(
@@ -77,14 +77,15 @@ function fetchHistory() {
   return true;
 }
 
-function readState() {
-  const text = git(['show', `${ref}:publication.json`]).stdout;
+function readState(revision = ref) {
+  const text = git(['show', `${revision}:publication.json`]).stdout;
   const state = JSON.parse(text);
   if (
     !state ||
-    !['pending', 'completed'].includes(state.state) ||
+    !['pending', 'completed', 'abandoned'].includes(state.state) ||
     typeof state.hasHistory !== 'boolean' ||
     (state.state === 'completed' && !state.hasHistory) ||
+    (state.state === 'abandoned' && state.hasHistory) ||
     !state.run ||
     !/^[0-9a-f]{40}$/i.test(state.run.sha || '') ||
     ![state.run.id, state.run.number, state.run.attempt].every(
@@ -93,11 +94,11 @@ function readState() {
   ) {
     throw new Error('The saved Allure publication state is invalid.');
   }
-  if (state.hasHistory) git(['cat-file', '-e', `${ref}:history`]);
+  if (state.hasHistory) git(['cat-file', '-e', `${revision}:history`]);
   return state;
 }
 
-function writeState(state, historyExists, includeHistory) {
+function writeState(state, historyExists, includeHistory, message) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'allure-publication-'));
   const env = { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') };
   try {
@@ -133,7 +134,8 @@ function writeState(state, historyExists, includeHistory) {
     if (historyExists) args.push('-p', ref);
     args.push(
       '-m',
-      `${state.state === 'pending' ? 'Reserve' : 'Save'} Allure publication for run ${state.run.id}`,
+      message ||
+        `${state.state === 'pending' ? 'Reserve' : 'Save'} Allure publication for run ${state.run.id}`,
       '-m',
       'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>',
     );
@@ -145,11 +147,75 @@ function writeState(state, historyExists, includeHistory) {
   }
 }
 
+function recover(previous) {
+  const expectedId = Number(process.env.RECOVERY_RUN_ID);
+  const expectedAttempt = Number(process.env.RECOVERY_RUN_ATTEMPT);
+  const expectedCommit = process.env.RECOVERY_HISTORY_SHA;
+  if (
+    process.env.RECOVERY_CONFIRMED !== 'true' ||
+    !Number.isSafeInteger(expectedId) ||
+    expectedId <= 0 ||
+    !Number.isSafeInteger(expectedAttempt) ||
+    expectedAttempt <= 0 ||
+    !/^[0-9a-f]{40}$/i.test(expectedCommit || '')
+  ) {
+    throw new Error('Recovery requires confirmation, a run ID, attempt, and history commit SHA.');
+  }
+  if (
+    !previous ||
+    previous.state !== 'pending' ||
+    previous.run.id !== expectedId ||
+    previous.run.attempt !== expectedAttempt ||
+    git(['rev-parse', ref]).stdout.trim() !== expectedCommit.toLowerCase()
+  ) {
+    throw new Error(
+      'The pending publication or history commit does not match the recovery request.',
+    );
+  }
+
+  const historyTree = git(['ls-tree', ref, 'history']).stdout;
+  const revisions = git(['rev-list', '--first-parent', ref]).stdout.trim().split('\n').slice(1);
+  let restored;
+  for (const revision of revisions) {
+    const state = readState(revision);
+    if (git(['ls-tree', revision, 'history']).stdout !== historyTree) {
+      throw new Error('History changed since the pending reservation; reconcile it manually.');
+    }
+    if (state.state !== 'pending') {
+      restored = state;
+      break;
+    }
+    if (!sameRun(state.run, previous.run)) {
+      throw new Error('An earlier pending reservation differs; reconcile it manually.');
+    }
+  }
+  if (!restored) {
+    if (previous.hasHistory || historyTree) {
+      throw new Error('Could not find the previous completed publication.');
+    }
+    restored = { state: 'abandoned', run: previous.run, hasHistory: false };
+  }
+  if (restored.hasHistory !== previous.hasHistory) {
+    throw new Error('The previous publication history does not match the reservation.');
+  }
+  writeState(
+    restored,
+    true,
+    false,
+    `Recover abandoned Allure publication for run ${previous.run.id}, attempt ${previous.run.attempt}`,
+  );
+  console.log(
+    `Recovered the reservation for run ${previous.run.id}, attempt ${previous.run.attempt}.`,
+  );
+}
+
 function main(command) {
-  const run = sourceRun(process.env);
   const historyExists = fetchHistory();
   const previous = historyExists ? readState() : null;
-  if (command === 'reserve') {
+  if (command === 'recover') {
+    recover(previous);
+  } else if (command === 'reserve') {
+    const run = sourceRun(process.env);
     if (decision(run, previous, isAncestor) === 'skip') {
       console.log('A newer or identical report has already been published.');
       fs.appendFileSync(process.env.GITHUB_OUTPUT, 'publish=false\n');
@@ -159,6 +225,7 @@ function main(command) {
     writeState({ state: 'pending', run, hasHistory }, historyExists, false);
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `publish=true\nhistory=${hasHistory}\n`);
   } else if (command === 'finish') {
+    const run = sourceRun(process.env);
     if (!previous || previous.state !== 'pending' || !sameRun(run, previous.run)) {
       throw new Error('The current run does not own the Allure publication reservation.');
     }

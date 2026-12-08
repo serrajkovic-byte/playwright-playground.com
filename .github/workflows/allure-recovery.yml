@@ -1,0 +1,49 @@
+name: Recover Allure Publication
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Pending source CI run ID
+        required: true
+        type: string
+      run_attempt:
+        description: Pending source CI run attempt
+        required: true
+        type: string
+      history_sha:
+        description: Current allure-history branch commit SHA
+        required: true
+        type: string
+      confirmed:
+        description: I verified the pending report did not deploy and may be abandoned
+        required: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: allure-pages
+  queue: max
+
+jobs:
+  recover:
+    if: ${{ github.ref_name == github.event.repository.default_branch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RECOVERY_RUN_ID: ${{ inputs.run_id }}
+      RECOVERY_RUN_ATTEMPT: ${{ inputs.run_attempt }}
+      RECOVERY_HISTORY_SHA: ${{ inputs.history_sha }}
+      RECOVERY_CONFIRMED: ${{ inputs.confirmed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Recover pending publication
+        run: node .github/scripts/allure-publication.mjs recover

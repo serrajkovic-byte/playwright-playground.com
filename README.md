@@ -207,8 +207,20 @@ historical report snapshots are not retained. Publications are serialized and
 older commits cannot replace newer reports. If a publication fails after it
 reserves the history branch, rerun that failed **Publish Allure Report**
 workflow to complete it before publishing another run. If it cannot be rerun,
-an administrator must inspect the deployed report and history branch and
-resolve the pending `publication.json` state before resuming.
+an administrator must inspect the Pages deployment and history branch. Only if
+the pending report did not deploy and can be abandoned, run **Recover Allure
+Publication** from Actions on the default branch. Enter the pending source run
+ID and attempt from `publication.json`, the full current `allure-history` commit
+SHA, and confirm the deployment was not published. Recovery restores the last
+completed state without deleting history; if the state has changed, it fails
+and must be reassessed. Do not recover when deployment may have succeeded:
+reconcile the deployed report and history first. The abandoned run will not
+appear in the trend. A new successful publication is still needed afterward.
+
+Before deploying, the publication workflow checks for the uploaded Pages
+artifact up to 12 times at five-second intervals. The check has a two-minute
+step timeout. A timeout or artifact service error fails the publication and may
+require the recovery procedure above.
 
 Repository administrators must enable GitHub Pages with **GitHub Actions** as
 the source and permit the workflow to write the `allure-history` branch and

@@ -58,7 +58,7 @@ test('reservation and history survive deployment recovery and reject stale runs'
     git('commit', '-am', 'second');
     const second = git('rev-parse', 'HEAD');
     fs.writeFileSync(output, '');
-    const run = (command, sha, id, number, attempt = 1) =>
+    const run = (command, sha, id, number, attempt = 1, extra = {}) =>
       spawnSync(process.execPath, [script, command], {
         cwd: repo,
         encoding: 'utf8',
@@ -69,11 +69,24 @@ test('reservation and history survive deployment recovery and reject stale runs'
           SOURCE_RUN_ID: String(id),
           SOURCE_RUN_NUMBER: String(number),
           SOURCE_RUN_ATTEMPT: String(attempt),
+          ...extra,
         },
       });
 
     assert.equal(run('reserve', first, 1, 1).status, 0);
     assert.match(fs.readFileSync(output, 'utf8'), /history=false/);
+    const initialRecovery = {
+      RECOVERY_RUN_ID: '1',
+      RECOVERY_RUN_ATTEMPT: '1',
+      RECOVERY_HISTORY_SHA: git('rev-parse', 'refs/remotes/origin/allure-history'),
+      RECOVERY_CONFIRMED: 'true',
+    };
+    assert.equal(run('recover', first, 1, 1, 1, initialRecovery).status, 0);
+    assert.equal(
+      JSON.parse(git('show', 'refs/remotes/origin/allure-history:publication.json')).state,
+      'abandoned',
+    );
+    assert.equal(run('reserve', first, 1, 1).status, 0);
     const blocked = run('reserve', second, 2, 2);
     assert.notEqual(blocked.status, 0);
     assert.match(blocked.stderr, /unfinished/);
@@ -93,6 +106,32 @@ test('reservation and history survive deployment recovery and reject stale runs'
       git('show', 'refs/remotes/origin/allure-history:history/history.json'),
       '{"test":1}',
     );
+    assert.equal(run('reserve', second, 2, 2).status, 0);
+    const pendingSha = git('rev-parse', 'refs/remotes/origin/allure-history');
+    const recovery = {
+      RECOVERY_RUN_ID: '2',
+      RECOVERY_RUN_ATTEMPT: '1',
+      RECOVERY_HISTORY_SHA: pendingSha,
+      RECOVERY_CONFIRMED: 'true',
+    };
+    for (const invalid of [
+      { RECOVERY_CONFIRMED: 'false' },
+      { RECOVERY_RUN_ID: '3' },
+      { RECOVERY_RUN_ATTEMPT: '2' },
+      { RECOVERY_HISTORY_SHA: '0'.repeat(40) },
+    ]) {
+      assert.notEqual(run('recover', second, 2, 2, 1, { ...recovery, ...invalid }).status, 0);
+      assert.equal(git('rev-parse', 'refs/remotes/origin/allure-history'), pendingSha);
+    }
+    assert.equal(run('recover', second, 2, 2, 1, recovery).status, 0);
+    const restored = JSON.parse(git('show', 'refs/remotes/origin/allure-history:publication.json'));
+    assert.equal(restored.state, 'completed');
+    assert.equal(restored.run.id, 1);
+    assert.equal(
+      git('show', 'refs/remotes/origin/allure-history:history/history.json'),
+      '{"test":1}',
+    );
+    assert.equal(run('reserve', second, 2, 2).status, 0);
     assert.equal(run('finish', second, 2, 2).status, 0);
     fs.writeFileSync(output, '');
     assert.equal(run('reserve', first, 3, 3).status, 0);

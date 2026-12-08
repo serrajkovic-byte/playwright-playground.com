@@ -7,7 +7,7 @@ import { setAllureLabels } from '../../../src/utils/allure-labels';
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test('AUTH-04: Login with valid credentials displays the signed-in state', async ({
-  authApi,
+  loginUser: user,
   page,
 }) => {
   await setAllureLabels({
@@ -15,10 +15,6 @@ test('AUTH-04: Login with valid credentials displays the signed-in state', async
     feature: 'Login',
     severity: Severity.CRITICAL,
   });
-
-  const user = createUser();
-  const registrationResponse = await authApi.register(user);
-  expect(registrationResponse.status()).toBe(201);
 
   const loginPage = new LoginPage(page);
   await loginPage.open();
@@ -33,16 +29,15 @@ test('AUTH-04: Login with valid credentials displays the signed-in state', async
   await expect(loginPage.welcomeMessage(user.firstName)).toBeVisible();
 });
 
-test('AUTH-05: Wrong password displays a generic login error', async ({ authApi, page }) => {
+test('AUTH-05: Wrong password displays a generic login error', async ({
+  loginUser: user,
+  page,
+}) => {
   await setAllureLabels({
     epic: 'Authentication',
     feature: 'Login',
     severity: Severity.NORMAL,
   });
-
-  const user = createUser();
-  const registrationResponse = await authApi.register(user);
-  expect(registrationResponse.status()).toBe(201);
 
   const loginPage = new LoginPage(page);
   await loginPage.open();
@@ -73,7 +68,7 @@ test('AUTH-05: Unknown email displays a generic login error', async ({ page }) =
 });
 
 test('AUTH-07: Logout clears the session and protected pages require sign-in', async ({
-  authApi,
+  loginUser: user,
   page,
 }) => {
   await setAllureLabels({
@@ -81,10 +76,6 @@ test('AUTH-07: Logout clears the session and protected pages require sign-in', a
     feature: 'Logout',
     severity: Severity.CRITICAL,
   });
-
-  const user = createUser();
-  const registrationResponse = await authApi.register(user);
-  expect(registrationResponse.status()).toBe(201);
 
   const loginPage = new LoginPage(page);
   await loginPage.open();

@@ -65,7 +65,7 @@ See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and we
 
 ## Playwright configuration
 
-`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, `mobile` (Pixel 7), and `mobile-iphone` (iPhone 14) projects, plus a `setup` project for browser authentication. The iPhone project runs smoke tests only. It uses `BASE_URL` as the base URL, retries twice on CI and not locally, captures traces on first retry, and configures list/HTML reporters locally plus JUnit on CI.
+`playwright.config.ts` defines `api`, `chromium`, `firefox`, `webkit`, `mobile` (Pixel 7), and `mobile-iphone` (iPhone 14) projects, plus a `setup` project for browser authentication. The iPhone project runs smoke tests only. It uses `BASE_URL` as the base URL, defaults to one worker and zero retries, retains traces for failed tests, and configures list/HTML reporters locally plus JUnit on CI.
 
 ## Commands
 
@@ -83,6 +83,23 @@ See [shared shop test components](docs/SHOP_TEST_COMPONENTS.md) for usage and we
 | `npm run format`                                                              | Format supported files with Prettier |
 | `npm run typecheck`                                                           | Check TypeScript types               |
 
+While developing, run only the relevant test file and project, for example:
+
+```powershell
+npx playwright test login.spec.ts --project=api
+```
+
+Add `--ui` or `--debug` to inspect a test. The default is one worker and no
+retries; use `--workers=2` only when needed. A single-file browser run still
+executes its authentication setup unless the test is run without dependencies.
+After a failure, open its trace from the HTML report with `npm run test:report`,
+or run `npx playwright show-trace "C:\path\to\trace.zip"` with the actual
+trace path.
+
+If a page cannot load or a trace shows HTTP 429, stop rerunning tests and wait
+for the site's limit to reset. A 429 confirms rate limiting for that request,
+but does not by itself prove every failure has the same cause.
+
 The UI practice test creates a simulated order. Set `RUN_MUTATING_TESTS=true` to enable it; otherwise it is skipped. In PowerShell:
 
 ```powershell
@@ -94,27 +111,33 @@ npx playwright test tests/ui/practice/ui.testrun.spec.ts --project=chromium
 
 See [contributing guidelines](CONTRIBUTING.md) for coding conventions and pre-PR checks.
 
-Husky's pre-commit hook runs lint and formatting checks. GitHub Actions additionally runs type checking and Playwright tests for pushes and pull requests. Branch names must follow `PW_playground_Name`, replacing `Name` with your name, for example `PW_playground_Srdjan`.
+Husky's pre-commit hook runs lint and formatting checks. GitHub Actions additionally runs type checking and Playwright tests for pull requests and pushes to `main` and `master`. Branch names must follow `PW_playground_Name`, replacing `Name` with your name, for example `PW_playground_Srdjan`.
 
 The workflow validates branch names, but it does not apply GitHub branch protection by itself. Repository administrators must configure required reviews and status checks in GitHub. See [Branch protection](.github/BRANCH_PROTECTION.md) for the required settings and [the team demo guide](docs/TEAM_DEMO.md) for a framework walkthrough.
 
 ## Pull request checks
 
 The Playwright CI workflow runs for every pull request and for pushes to
-`main`, `master`, and branches matching `PW_playground_*`. It uses an
-`ubuntu-24.04` runner, installs dependencies using npm's cache, then runs lint,
-formatting, and TypeScript checks. Pinning the runner makes the environment
-more consistent but does not prevent package-server outages.
+`main` and `master`, not feature-branch pushes. Its `test` job runs local script
+tests, lint, formatting, and TypeScript checks without accessing the demo site.
+The separate `live-smoke` job runs after those checks pass. Both jobs use
+`ubuntu-24.04` runners and install dependencies using npm's cache.
 
-The workflow installs Playwright browsers and system dependencies, runs the
-full test suite excluding `@smoke` tests, then runs the catalog and guest checkout
-smoke tests on Chromium, Firefox, WebKit, Pixel 7, and iPhone 14 emulation.
-The Playwright HTML report is uploaded as a workflow artifact and retained for
-30 days.
+The workflow installs Chromium and its system dependencies, then runs the
+catalog and guest checkout smoke tests on Chromium. The full configured suite,
+including cross-browser and mobile tests, runs in regression. The Playwright HTML
+report is uploaded as a workflow artifact and retained for 30 days.
+The CI smoke run skips the authentication setup and uses empty browser storage;
+smoke tests must therefore work without a signed-in session. CI runs without
+automatic retries to avoid multiplying requests when the site is unavailable.
+Repository administrators can require only the `test` and branch policy checks,
+leaving live smoke and visual checks optional. This permits merging without a
+passing live-site run; failures remain visible in GitHub Actions.
 
 Visual snapshot baselines are generated by the **Visual baseline** workflow on
 `ubuntu-24.04`. It verifies the Chromium snapshot three times with retries
-disabled and uploads the baseline as the `visual-snapshot-baseline` artifact.
+disabled, skips authentication setup using empty browser storage, and uploads
+the baseline as the `visual-snapshot-baseline` artifact.
 When adding or intentionally updating a visual test, download that artifact
 from the pull request's workflow run, extract it into the test's
 `*.spec.ts-snapshots/` directory, and commit the snapshot with the test.
@@ -142,11 +165,26 @@ testing.
 ## Regression tests
 
 The regression workflow runs the full configured Playwright suite in four
-parallel shards on pushes to `main` and nightly at 02:00 UTC. Individual shard
+shards, one at a time, nightly at 02:00 UTC or by manual dispatch. It does not
+run on every push to `main`. Each shard runs without retries and stops after its
+first failure; the remaining tests in that shard will not run. Individual shard
 reports are merged into the `playwright-regression-report` HTML artifact, even
 when tests fail. If a shard cannot produce a report, the merge job fails and
-any uploaded merged report is incomplete. The existing pull request checks
-continue to run separately. Tests skipped by their own conditions remain skipped.
+any uploaded merged report is incomplete. Tests skipped by their own conditions
+remain skipped.
+
+The CI live-smoke job, regression, visual baseline, and manual report runs share
+a queue to avoid accessing the site concurrently. Live checks may wait behind a
+regression run; the CI `test` job does not use this queue. GitHub permits up to
+100 pending runs in the queue; additional runs are canceled. Before testing,
+each live test job makes one products API availability request; a response other
+than HTTP 200, including HTTP 429, fails the job explicitly. A successful check
+does not guarantee later requests will succeed. Other repositories and users can
+still access the shared site, so rate limits remain possible.
+
+Login tests reuse a generated account within each Playwright worker. Tests that
+exercise registration, account isolation, carts, or orders continue to create
+their own data. A new worker or shard creates a separate login account.
 
 ## Allure reports
 
@@ -156,7 +194,7 @@ test run, use `npm run report` to generate and open the report locally.
 
 [View the latest main-branch Allure report](https://serrajkovic-byte.github.io/playwright-playground.com/).
 After a Playwright CI push run on `main`, the Publish Allure Report workflow
-publishes available results for successful, failed, and timed-out runs. Failed
+publishes Chromium smoke results for successful, failed, and timed-out runs. Failed
 or incomplete suites are identified in the report title. If CI produces no
 results, publication fails and the previous report remains available. Cancelled
 and skipped runs are not published. Pull requests from branches in this

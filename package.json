@@ -4,6 +4,7 @@
   "description": "Playwright web and API automation for the playground shop",
   "scripts": {
     "test": "playwright test",
+    "test:stability": "node scripts/run-stability.mjs",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
     "test:report": "playwright show-report",

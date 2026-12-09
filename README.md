@@ -182,8 +182,8 @@ testing.
 ## Regression tests
 
 The regression workflow runs the full configured Playwright suite in four
-shards, one at a time, nightly at 02:00 UTC or by manual dispatch. It does not
-run on every push to `main`. Each shard runs without retries and stops after its
+shards, one at a time, by manual dispatch only (the nightly schedule has been
+removed). It does not run on every push to `main`. Each shard runs without retries and stops after its
 first failure; the remaining tests in that shard will not run. Individual shard
 reports are merged into the `playwright-regression-report` HTML artifact, even
 when tests fail. If a shard cannot produce a report, the merge job fails and
